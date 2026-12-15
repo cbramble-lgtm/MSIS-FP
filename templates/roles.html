@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Roles and access{% endblock %}
+{% block content %}
+<section class="page-head"><div>
+  <h1>Roles and access</h1>
+  <p class="muted">Each person only gets what their job needs. The app enforces every row.</p></div></section>
+<section class="panel">
+  <table class="grid roles">
+    <thead><tr><th>App</th><th>Action</th>{% for r in order %}<th class="c">{{ ROLE_NAMES[r] }}</th>{% endfor %}<th>Control</th></tr></thead>
+    <tbody>{% for app_, action, who, note in access %}
+      <tr><td><b>{{ app_ }}</b></td><td>{{ action }}</td>
+        {% for r in order %}<td class="c">{% if r in who %}<span class="yes">✓</span>{% else %}<span class="no">·</span>{% endif %}</td>{% endfor %}
+        <td class="fine">{{ note }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+<section class="panel">
+  <h2>Demo accounts</h2>
+  <table class="grid tight"><thead><tr><th>Account</th><th>Person</th><th>Role</th></tr></thead>
+  <tbody>{% for u in users %}<tr><td class="mono">{{ u.username }}</td><td>{{ u.full_name }}<small class="note muted">{{ u.title }}</small></td><td>{{ ROLE_NAMES[u.role] }}</td></tr>{% endfor %}</tbody></table>
+  <p class="fine">In production these are Entra ID groups mapped to BTP role collections.</p>
+</section>
+{% endblock %}

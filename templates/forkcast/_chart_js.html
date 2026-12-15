@@ -1,0 +1,13 @@
+<script>
+(function(){
+  const wrap=document.querySelector('.fc-wrap'),tip=wrap.querySelector('.fc-tip'),svg=wrap.querySelector('svg'),cross=svg.querySelector('.cross');
+  svg.querySelectorAll('.hit').forEach(h=>{
+    h.addEventListener('mouseenter',()=>{
+      const p=h.dataset.tip.split('|');tip.innerHTML='<b>'+p[0]+'</b>'+p.slice(1).map(x=>'<br>'+x).join('');tip.hidden=false;
+      const x=+h.dataset.x;cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.style.display='';
+      const k=svg.getBoundingClientRect().width/svg.viewBox.baseVal.width;
+      tip.style.left=Math.min(x*k+12,wrap.clientWidth-200)+'px';});
+  });
+  svg.addEventListener('mouseleave',()=>{tip.hidden=true;cross.style.display='none'});
+})();
+</script>

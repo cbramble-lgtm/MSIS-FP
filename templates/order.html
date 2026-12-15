@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}SO {{ o.order_no }}{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block mainclass %}page wide{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>SO {{ o.order_no }} · {{ o.model_code }}</h1>
+    <p class="muted">{{ world.describe(o) }} · {{ dealer.name }} · due {{ nice(o.due_date) }}
+      {% if info %} · seat {{ nice(info.day) }} {{ 'ABCDEF'[info.slot-1] }}{% else %} · no seat yet{% endif %}</p>
+  </div>
+  {% if info %}<a class="btn" href="{{ url_for('schedule', schedule_id=sched.schedule_id, seat=seat_id(info.key), month=info.day[:7]) }}#panel">Show on schedule</a>{% endif %}
+</section>
+<section class="panel">
+  <h2>What the AI checked</h2>
+  {% include "_graph.html" %}
+</section>
+<div class="two-col">
+  <aside class="panel">
+    <h2>Why this seat</h2>
+    <ul class="why">{% for e in explain %}<li>{{ e }}</li>{% else %}<li>This order is not on the schedule yet.</li>{% endfor %}</ul>
+    {% if info and info.flags %}<h3>Flags</h3><ul class="flags">{% for f in info.flags %}<li class="fl-{{ f.level }}{{ ' done' if f.overridden }}"><span>{{ f.text }}</span></li>{% endfor %}</ul>{% endif %}
+  </aside>
+  <aside class="panel">
+    <h2>Dealer change request</h2>
+    {% if locked %}
+      <p class="muted">Locked. This truck builds inside the 7 day freeze.</p>
+    {% elif g.user.role in ('planner', 'manager') %}
+      <form method="post" action="{{ url_for('spec_change', order_id=o.order_id) }}" class="stack sm">
+        <label>Paint<select name="paint">{% for k, v in PAINT_NAMES.items() %}<option value="{{ k }}" {{ 'selected' if o.paint == k }}>{{ v }}</option>{% endfor %}</select></label>
+        <label class="check"><input type="checkbox" name="cold_storage" value="1" {{ 'checked' if o.cold_storage }}> Cold storage package</label>
+        <button class="btn sm">Save dealer change</button>
+      </form>
+    {% else %}<p class="muted">Planners and managers enter dealer changes.</p>{% endif %}
+  </aside>
+</div>
+{% endblock %}

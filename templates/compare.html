@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Compare scenarios{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block mainclass %}page wide{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>Three AI drafts</h1>
+  <p class="muted">{{ describe }}</p></div>
+</section>
+<div class="compare">
+  {% if base_m %}
+  <div class="ccard base">
+    <p class="eyebrow">Released today</p><h3>Current plan</h3>
+    <dl class="cm">
+      <dt>On time</dt><dd>{{ base_m.get('on_time_pct', 0) }}%</dd>
+      <dt>Late trucks</dt><dd>{{ base_m.get('late', 0) }}</dd>
+      <dt>Not seated</dt><dd>{{ base_m.get('unscheduled', 0) }}</dd>
+      <dt>Open rule flags</dt><dd>{{ base_m.get('rule_flags', 0) }}</dd>
+      <dt>Part short</dt><dd>{{ base_m.get('red', 0) }}</dd>
+      <dt>Parts at risk</dt><dd>{{ base_m.get('risk', 0) }}</dd>
+      <dt>Changeovers</dt><dd>{{ base_m.get('changeovers', 0) }}</dd>
+      <dt>Overtime min</dt><dd>{{ base_m.get('overtime', 0) }}</dd>
+      <dt>Score</dt><dd>{{ base_m.get('score', 0) }}</dd>
+    </dl>
+  </div>
+  {% endif %}
+  {% for c in cards %}{% set m = c.m %}
+  <div class="ccard {{ 'rec' if c.sched.recommended }}">
+    {% if c.sched.recommended %}<span class="rec-flag">AI recommended</span>{% endif %}
+    <p class="eyebrow">v{{ c.sched.schedule_id }} · {{ c.sched.status }}</p><h3>{{ OBJECTIVES[c.sched.objective].label }}</h3>
+    <dl class="cm">
+      <dt>On time</dt><dd>{{ m.get('on_time_pct', 0) }}%</dd>
+      <dt>Late trucks</dt><dd>{{ m.get('late', 0) }}</dd>
+      <dt>Not seated</dt><dd>{{ m.get('unscheduled', 0) }}</dd>
+      <dt>Open rule flags</dt><dd>{{ m.get('rule_flags', 0) }}</dd>
+      <dt>Part short</dt><dd class="{{ 'bad' if m.get('red') }}">{{ m.get('red', 0) }}</dd>
+      <dt>Parts at risk</dt><dd>{{ m.get('risk', 0) }}</dd>
+      <dt>Changeovers</dt><dd>{{ m.get('changeovers', 0) }}</dd>
+      <dt>Overtime min</dt><dd>{{ m.get('overtime', 0) }}</dd>
+      <dt>Score <small>lower is better</small></dt><dd><b>{{ m.get('score', 0) }}</b></dd>
+    </dl>
+    <a class="btn {{ 'primary' if c.sched.recommended }} wide" href="{{ url_for('schedule', schedule_id=c.sched.schedule_id) }}">Open seat chart</a>
+  </div>
+  {% endfor %}
+</div>
+<section class="panel">
+  <h2>Why the AI recommends {{ OBJECTIVES[rec.sched.objective].label | lower }}</h2>
+  <p>It has the lowest combined score: {{ rec.m.get('late', 0) }} late trucks, {{ rec.m.get('rule_flags', 0) }} open rule flags,
+    {{ rec.m.get('red', 0) }} short seats, {{ rec.m.get('changeovers', 0) }} paint changeovers and {{ rec.m.get('overtime', 0) }} overtime minutes.
+    {% if rec.m.get('red') %}Short seats are on frozen days, so a manager has to fix those.{% endif %}
+  </p>
+</section>
+{% endblock %}

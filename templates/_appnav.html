@@ -1,0 +1,21 @@
+{#- App sub navigation: breadcrumb, only the tabs this role needs, and a small "your role" menu. -#}
+{% set ep = request.endpoint %}
+<nav class="subnav">
+  <div class="subnav-inner">
+    <span class="crumb"><a href="{{ url_for('launchpad') }}">Home</a> <span>/</span> <b>{{ app_name }}</b></span>
+    {% for label, endpoint, eps in tabs %}<a class="{{ 'on' if ep in eps }}" href="{{ url_for(endpoint) }}">{{ label }}</a>{% endfor %}
+    {% set r = RIGHTS[app_key].get(g.user.role) %}
+    {% if r %}
+    <details class="role-menu">
+      <summary><span class="dotrole r-{{ g.user.role }}"></span>{{ ROLE_NAMES[g.user.role] }}</summary>
+      <div class="role-pop">
+        <b>In {{ app_name }} you can</b>
+        <ul class="can">{% for c in r[0] %}<li>{{ c }}</li>{% endfor %}</ul>
+        <b>Not allowed</b>
+        <ul class="cannot">{% for c in r[1] %}<li>{{ c }}</li>{% endfor %}</ul>
+        <a href="{{ url_for('roles') }}">Roles and access</a>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</nav>

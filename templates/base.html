@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · TMHNA Work Zone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+{%- set _p = request.path -%}
+{%- set appcls = 'app-fk' if _p.startswith('/forkcast') else ('app-pt' if (_p.startswith('/prodtogo') or _p.startswith('/mes')) else ('app-home' if _p == '/' else '')) -%}
+<body class="{% block bodyclass %}{% endblock %} {{ appcls }}">
+{% set user = g.get('user') %}
+{% macro initials(name) -%}{%- set p = name.split() -%}{{ p[0][0] }}{{ p[-1][0] }}{%- endmacro %}
+<div class="proto-strip">
+  <span><b>Class prototype</b> · synthetic data · not a TMHNA or SAP product</span>
+  <span>{{ nice(today) }}</span>
+</div>
+{% if user %}
+<header class="shell">
+  <a class="shell-brand" href="{{ url_for('launchpad') }}">
+    <span class="mark">T</span>
+    <span class="brand-text"><b>TMHNA</b><i>Work Zone</i></span>
+  </a>
+  {% block apptitle %}<span class="shell-app">Columbus Operations</span>{% endblock %}
+  <div class="shell-right">
+    <a class="shell-icon bell" href="{{ url_for('inbox') }}" title="Notifications and My Inbox">
+      <svg viewBox="0 0 24 24" width="19" height="19"><path d="M6 10a6 6 0 0 1 12 0v5l2 3H4l2-3z M10 21h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      {% if task_count %}<span class="badge">{{ task_count }}</span>{% endif %}
+    </a>
+    <details class="who switch">
+      <summary><span class="avatar r-{{ user.role }}">{{ initials(user.full_name) }}</span>
+      <span class="who-meta"><b>{{ user.full_name }}</b><small>{{ user.title }}</small></span>
+      <svg class="chev" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></summary>
+      <div class="switch-pop">
+        <b>Switch account</b>
+        {% for u in SWITCH_USERS %}
+        <form method="post" action="{{ url_for('login', next=request.path if request.path != '/logout' else '') }}">
+          <input type="hidden" name="username" value="{{ u.username }}"><input type="hidden" name="sso" value="1">
+          <button class="{{ 'on' if u.username == user.username }}"><span class="avatar xs r-{{ u.role }}">{{ initials(u.full_name) }}</span>
+            <span><b>{{ u.full_name }}</b><small>{{ u.title }}</small></span></button>
+        </form>
+        {% endfor %}
+      </div>
+    </details>
+    <form method="post" action="{{ url_for('logout') }}"><button class="btn ghost-dark sm">Sign out</button></form>
+  </div>
+</header>
+{% block subnav %}{% endblock %}
+{% endif %}
+<main class="{% block mainclass %}page{% endblock %}">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="toast {{ 'err' if category == 'error' else 'warn' if category == 'warn' else 'ok' }}" role="status">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">
+  Team 9 class prototype{% if user %} · <a href="{{ url_for('architecture') }}">How it is built</a> · <a href="{{ url_for('roles') }}">Roles and access</a>{% endif %}
+</footer>
+</body>
+</html>

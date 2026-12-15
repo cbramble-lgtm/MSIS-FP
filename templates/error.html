@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <p class="eyebrow">Error {{ code }}</p>
+  <h1>{{ message }}</h1>
+  <p><a class="btn" href="{{ url_for('launchpad') }}">Back to the launchpad</a></p>
+</section>
+{% endblock %}

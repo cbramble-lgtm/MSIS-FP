@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Sign in{% endblock %}
+{% block bodyclass %}login-body{% endblock %}
+{% block mainclass %}auth{% endblock %}
+{% block content %}
+<section class="auth-art" aria-hidden="true">
+  <svg class="auth-grid" viewBox="0 0 800 600" preserveAspectRatio="xMidYMax slice">
+    <defs>
+      <linearGradient id="fadeG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
+      <mask id="fadeM"><rect width="800" height="600" fill="url(#fadeG)"/></mask>
+    </defs>
+    <g mask="url(#fadeM)" stroke="#f36c24" stroke-opacity=".35" stroke-width="1" fill="none">
+      {% for i in range(-8, 17) %}<line x1="{{ 400 + i * 22 }}" y1="300" x2="{{ 400 + i * 110 }}" y2="600"/>{% endfor %}
+      {% for k in range(1, 12) %}{% set y = 300 + (k * k) * 2.5 %}<line x1="0" y1="{{ y }}" x2="800" y2="{{ y }}"/>{% endfor %}
+    </g>
+  </svg>
+  <div class="glow g1"></div><div class="glow g2"></div>
+
+  <div class="auth-brand"><span class="mark">T</span><b>TMHNA</b><span>Work Zone</span></div>
+
+  <div class="auth-hero">
+    <div class="eyebrow">Columbus Operations</div>
+    <h1>From dealer demand<br>to the <em>line</em>.</h1>
+    <div class="auth-stack"><span><i></i>SAP BTP</span><span><i></i>Integration Suite</span><span><i></i>SAP ECC</span></div>
+  </div>
+
+</section>
+
+<section class="auth-side">
+  <div class="sso-card">
+    <div class="login-brand"><span class="mark">T</span><div><b>TMHNA</b> <span>Work Zone</span></div></div>
+    {% if error %}<div class="toast err">{{ error }}</div>{% endif %}
+    {% if not pick %}
+      <h1>Sign in</h1>
+      <p class="muted">Use your company account.</p>
+      <a class="btn ms wide" href="{{ url_for('login', step='pick', next=request.args.get('next', '')) }}">
+        <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+        Sign in with Microsoft Entra ID</a>
+    {% else %}
+      <h1>Pick an account</h1>
+      <ul class="accounts">{% for u in users %}
+        <li><form method="post" action="{{ url_for('login', next=request.args.get('next', '')) }}">
+          <input type="hidden" name="username" value="{{ u.username }}"><input type="hidden" name="sso" value="1">
+          <button><span class="avatar r-{{ u.role }}">{{ u.full_name.split()[0][0] }}{{ u.full_name.split()[-1][0] }}</span>
+            <span><b>{{ u.full_name }}</b><small>{{ u.title }}</small></span></button></form></li>
+      {% endfor %}</ul>
+      <p class="fine"><a href="{{ url_for('login') }}">Back</a></p>
+    {% endif %}
+  </div>
+  <div class="auth-trust">
+    <span><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" fill="none" stroke="currentColor" stroke-width="2"/></svg> Single sign on with MFA</span>
+    <span>SAP BTP</span><span>Cloud Identity Services</span>
+  </div>
+  <a class="auth-cust" href="{{ url_for('customer_quote') }}">Customer view: Instant Quote →</a>
+</section>
+{% endblock %}

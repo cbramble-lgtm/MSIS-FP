@@ -1,0 +1,16 @@
+# Render Blueprint: one free web service. Render reads this file from the repo root.
+# The demo database is rebuilt from synthetic data on every start, so each restart is a clean demo.
+services:
+  - type: web
+    name: prodtogo
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python build_db.py && gunicorn app:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: PRODTOGO_SECRET_KEY
+        generateValue: true

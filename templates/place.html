@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Find a seat{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>Find a seat for SO {{ order.order_no }}</h1>
+  <p class="muted"><b>{{ order.model_code }}</b> for {{ world.dealers[order.dealer_id].name.split(' (')[0] }}, due {{ nice(order.due_date) }}</p></div>
+  <a class="btn" href="{{ url_for('schedule', schedule_id=sched.schedule_id) }}">Back</a>
+</section>
+<section class="panel">
+  <table class="grid">
+    <thead><tr><th>Seat</th><th>Now</th><th>With this order</th><th class="n">Late</th><th class="n">Rule flags</th><th></th></tr></thead>
+    <tbody>{% for r in options %}
+      <tr><td>{{ nice(r.key[1]) }} · {{ r.key[0] }} · {{ 'ABCDEF'[r.key[2]-1] }}{% if r.info.frozen %} 🔒{% endif %}</td>
+        <td>{{ 'held for ' ~ r.was.forecast if r.was.forecast else 'open' }}</td>
+        <td><span class="pill s-{{ r.info.status }}">{{ {'green':'ready','yellow':'check','red':'part short'}.get(r.info.status, r.info.status) }}</span></td>
+        <td class="n">{{ '%+d' % r.late }}</td><td class="n">{{ '%+d' % r.flags }}</td>
+        <td>{% if can_edit %}<form method="post" action="{{ url_for('stage_edit', schedule_id=sched.schedule_id) }}" class="inline-form">
+          <input type="hidden" name="kind" value="place"><input type="hidden" name="order_id" value="{{ order.order_id }}">
+          <input type="hidden" name="to" value="{{ seat_id(r.key) }}"><input type="hidden" name="back" value="{{ url_for('schedule', schedule_id=sched.schedule_id, month=r.key[1][:7]) }}">
+          {% if r.info.frozen %}<input name="reason" placeholder="Reason (frozen)" required minlength="10">{% endif %}
+          <button class="btn sm">Try it</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">No open or held seat on this line in the planning window.</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if not can_edit %}<p class="fine">This is the {{ sched.status }} schedule. Open a draft to place orders.</p>{% endif %}
+</section>
+{% endblock %}

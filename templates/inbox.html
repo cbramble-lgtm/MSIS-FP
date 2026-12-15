@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}My Inbox{% endblock %}
+{% block content %}
+<section class="panel narrow-wide">
+  <h1>My Inbox</h1>
+  {% if tasks %}
+    <ul class="tasks big">{% for t in tasks %}<li><a href="{{ t.url }}"><b>{{ t.title }}</b><small>{{ t.sub }}</small></a></li>{% endfor %}</ul>
+  {% else %}
+    <p class="muted">Nothing waiting on you right now.</p>
+  {% endif %}
+</section>
+{% endblock %}

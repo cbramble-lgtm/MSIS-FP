@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Instant Quote build window{% endblock %}
+{% block apptitle %}{% from "_icons.html" import icon %}<span class="shell-app"><span class="app-logo sm q">{{ icon('logo_quote', 22) }}</span>Instant Quote </span>{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>Build window for a customer</h1>
+  <p class="muted">Instant Quote shows a range from ProdTogo's next open seat, never order or dealer data.</p></div>
+</section>
+<div class="two-col">
+  <section class="panel">
+    <form method="get" class="inline-form">
+      <select name="model">{% for m in models %}<option value="{{ m.model_code }}" {{ 'selected' if m.model_code == model_code }}>{{ m.name }}</option>{% endfor %}</select>
+      <button class="btn primary">Get build window</button>
+    </form>
+    {% if window %}
+    <div class="quote-card">
+      <p class="eyebrow">{{ window.model }}</p>
+      <h2>{{ window.label }}</h2>
+      <p>{{ window.note }}</p>
+      <p class="fine">Basis: {{ window.basis }}. Schedule version v{{ window.schedule_version }}.</p>
+    </div>
+    {% endif %}
+  </section>
+  <aside class="panel">
+    <h2>The API</h2>
+    <p class="muted">Public and read only, like the website would call it through SAP API Management.</p>
+    <pre class="code">GET /api/v1/build-window?model={{ model_code or '8FBE20U' }}</pre>
+    {% if window %}<pre class="code">{{ window | tojson(indent=2) }}</pre>{% endif %}
+  </aside>
+</div>
+{% endblock %}

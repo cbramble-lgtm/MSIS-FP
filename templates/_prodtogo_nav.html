@@ -1,0 +1,7 @@
+{% set role = g.user.role %}
+{% set tabs = [('Schedule', 'prodtogo_home', ('schedule', 'seat_options', 'risk', 'trace', 'order', 'schedules', 'place_order', 'graph'))] %}
+{% set _ = tabs.append(('Daily build', 'day_view', ('day_view',))) %}
+{% if role in ('planner', 'manager') %}{% set _ = tabs.append(('Scenarios', 'scenarios', ('scenarios', 'compare'))) %}{% endif %}
+{% set _ = tabs.append(('Line screen', 'mes', ('mes',))) %}
+{% set app_name = 'ProdTogo' %}{% set app_key = 'prodtogo' %}
+{% include "_appnav.html" %}

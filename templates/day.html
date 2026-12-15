@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Daily build {{ nice(day) }}{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>{{ nice(day) }}{% if built %} <span class="pill s-built">built</span>{% elif frozen %} <span class="pill frozen">frozen</span>{% endif %}</h1>
+    <p class="muted">{% if built %}{{ summary.trucks }} trucks built{% else %}{{ summary.trucks }} trucks{% if summary.held %} · {{ summary.held }} forecast holds{% endif %}{% if summary.check %} · {{ summary.check }} to check{% endif %}{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    <form method="get" class="inline-form">
+      <input type="hidden" name="d" value="{{ day }}">
+      <select name="schedule" onchange="this.form.submit()" aria-label="Schedule version" class="ver-pick">
+        {% for o in others %}<option value="{{ o.schedule_id }}" {{ 'selected' if o.schedule_id == sched.schedule_id }}>v{{ o.schedule_id }} · {{ o.name }} ({{ o.status }})</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+</section>
+{% if pending %}
+<div class="banner unsaved">
+  <div><b>{{ pending|length }} unsaved change{{ 's' if pending|length != 1 }}</b> (orange)</div>
+  <div class="unsaved-actions">
+    <form method="post" action="{{ url_for('save_edits', schedule_id=sched.schedule_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn primary">Save changes</button></form>
+    <form method="post" action="{{ url_for('discard_edits', schedule_id=sched.schedule_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn">Discard</button></form>
+  </div>
+</div>
+{% endif %}
+{% if not built and not can_edit and sched.status == 'released' and g.user.role in ('planner', 'manager') %}
+  <form method="post" action="{{ url_for('manual_edit', schedule_id=sched.schedule_id) }}" class="inline-edit"><input type="hidden" name="day" value="{{ day }}"><span class="fine">This is the released schedule.</span> <button class="btn sm primary">Edit schedule</button></form>
+{% elif can_edit and frozen and g.user.role != 'manager' %}
+  <p class="fine">Frozen day. Only a manager can change it.</p>
+{% endif %}
+<nav class="seg-tabs">
+  {% for m, first in first_days %}<a class="{{ 'on' if m == month }}" href="{{ url_for('day_view', schedule=sched.schedule_id, d=first) }}">{{ m|month_label }}</a>{% endfor %}
+</nav>
+<nav class="seg-tabs days">
+  {% for dd in month_days %}<a class="{{ 'on' if dd == day }}{{ ' frz' if dd < freeze_end.isoformat() }}" href="{{ url_for('day_view', schedule=sched.schedule_id, d=dd) }}">{{ nice(dd) }}{{ ' ✓' if dd < today.isoformat() }}</a>{% endfor %}
+</nav>
+{% if can_edit and frozen and g.user.role == 'manager' %}
+<p class="inline-form"><input id="day-reason" placeholder="Reason for changing a frozen day (required)" minlength="10" style="min-width:420px"></p>
+<script>document.addEventListener('submit',e=>{const r=document.getElementById('day-reason');e.target.querySelectorAll('.reason-copy').forEach(i=>i.value=r.value)},true)</script>
+{% endif %}
+<div class="day-lines">
+  {% for line_id, line, rows in lines %}
+  <section class="panel">
+    <div class="row-between"><h2>{{ line.name }}</h2>
+      {% if not built %}<span class="fine">{{ rows|selectattr('order')|list|length }} orders · {{ rows|selectattr('forecast')|list|length }} holds · takt {{ line.takt_min }} min</span>{% endif %}</div>
+    <ol class="build-list">
+      {% if built %}
+        {% for b in rows %}
+        <li class="b-built"><span class="b-slot">{{ 'ABCDEF'[b.slot-1] }}</span>
+          <span class="b-main"><b>{{ world.models[b.model_code].name }}</b>
+            <small>SO {{ b.order_no }} · {{ b.dealer }}{% if b.paint != 'STD' %} · {{ PAINT_NAMES[b.paint] | lower }} paint{% endif %}</small></span>
+          <span class="b-status">Built</span></li>
+        {% endfor %}
+      {% else %}
+      {% for r in rows %}
+      <li class="b-{{ r.status }}{{ ' chg' if r.key in changed }}">
+        <span class="b-slot">{{ 'ABCDEF'[r.slot-1] }}</span>
+        <span class="b-main">
+          {% if r.order %}
+            <a href="{{ url_for('schedule', schedule_id=sched.schedule_id, seat=seat_id(r.key), month=month) }}#panel"><b>{{ world.models[r.order.model_code].name }}</b></a>
+            <small>SO {{ r.order.order_no }} · {{ world.dealers[r.order.dealer_id].name }}{% if r.order.paint != 'STD' %} · {{ PAINT_NAMES[r.order.paint] | lower }} paint{% endif %}{% if r.order.cold_storage %} · cold storage{% endif %}</small>
+            {% for f in r.flags if f.level in ('red', 'yellow', 'warn') or (f.level == 'rule' and not f.overridden) %}<em class="b-flag">{{ f.text }}</em>{% endfor %}
+          {% elif r.forecast %}
+            <b class="muted">Forecast hold · {{ world.models[r.forecast].name }}</b><small>{{ r.hold_reason or 'Forkcast plan, not booked yet' }}</small>
+          {% else %}
+            <b class="muted">Open seat</b>
+          {% endif %}
+        </span>
+        <span class="b-status">{{ {'green':'Ready','yellow':'Check','red':'Short','planned':'Hold','open':'Open'}[r.status] }}</span>
+        {% if can_edit and (not frozen or g.user.role == 'manager') %}
+        {% set back = url_for('day_view', schedule=sched.schedule_id, d=day) %}
+        <div class="b-edit">
+          {% if r.order or r.forecast %}
+          {% for label, to in (('Up', r.slot - 1), ('Down', r.slot + 1)) if 1 <= to <= line.slots_per_day %}
+          <form method="post" action="{{ url_for('stage_edit', schedule_id=sched.schedule_id) }}">
+            <input type="hidden" name="kind" value="swap">
+            <input type="hidden" name="from" value="{{ seat_id(r.key) }}"><input type="hidden" name="to" value="{{ seat_id((line_id, day, to)) }}">
+            <input type="hidden" name="back" value="{{ back }}">{% if frozen %}<input type="hidden" name="reason" class="reason-copy">{% endif %}
+            <button class="btn sm icon" title="Move {{ label|lower }} (swap with seat {{ 'ABCDEF'[to-1] }})" aria-label="Move {{ label|lower }}">{{ '↑' if label == 'Up' else '↓' }}</button>
+          </form>
+          {% endfor %}
+          {% endif %}
+          <a class="btn sm" href="{{ url_for('seat_options', schedule_id=sched.schedule_id, seat=seat_id(r.key)) }}">Change…</a>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+      {% endif %}
+    </ol>
+  </section>
+  {% endfor %}
+</div>
+<script>const on=document.querySelector(".tabs.days a.on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});</script>
+{% endblock %}

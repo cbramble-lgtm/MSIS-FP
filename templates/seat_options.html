@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_delta.html" import dl %}
+{% block title %}What could go in this seat{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>What could go in {{ nice(key[1]) }}, seat {{ 'ABCDEF'[key[2]-1] }}?</h1>
+  <p class="muted">{{ world.lines[key[0]].name.split(' · ')[0] }} · now {% if here.order %}<b>{{ here.order.model_code }}</b> SO {{ here.order.order_no }}{% elif here.forecast %}forecast hold {{ here.forecast }}{% else %}open{% endif %}{% if here.frozen %} · frozen{% endif %}</p></div>
+  <a class="btn" href="{{ url_for('schedule', schedule_id=sched.schedule_id, seat=seat_id(key), month=key[1][:7]) }}#panel">Back</a>
+</section>
+{% if not can_edit %}<p class="fine">Read only{% if g.user.role in ('planner', 'manager') %}: this schedule is {{ sched.status }}{% endif %}.</p>{% endif %}
+<section class="panel">
+  <table class="grid">
+    <thead><tr><th>Truck</th><th>Now in</th><th>How</th><th>Here it would be</th><th class="n">Trucks that move</th><th class="n">Late</th><th class="n">Parts at risk</th><th class="n">Rule flags</th><th class="n">Paint changes</th><th></th></tr></thead>
+    <tbody>{% for o in opts %}
+      <tr>
+        <td>{% if o.order %}<b>SO {{ o.order.order_no }}</b> {{ o.order.model_code }}<small class="note muted">due {{ nice(o.order.due_date)[4:] }}</small>{% else %}<b>Hold</b> {{ o.forecast }}{% endif %}</td>
+        <td>{% if o.from %}{{ nice(o.from[1]) }} {{ 'ABCDEF'[o.from[2]-1] }}{% else %}<span class="pill s-yellow">no seat yet</span>{% endif %}</td>
+        <td>{{ {'swap': 'Swap', 'insert': 'Move here, shift the rest', 'place': 'Place'}[o.kind] }}{% if o.frozen %} <span class="pill frozen">frozen</span>{% endif %}</td>
+        <td><span class="pill s-{{ o.here.status }}">{{ {'green':'ready','yellow':'check','red':'part short','planned':'held','open':'open'}[o.here.status] }}</span></td>
+        <td class="n">{{ o.moved }}{% if o.bumped %}<small class="note muted">1 loses its seat</small>{% endif %}</td>
+        <td class="n">{{ dl(o.delta.late) }}</td><td class="n">{{ dl(o.delta.risk) }}</td><td class="n">{{ dl(o.delta.rule_flags) }}</td><td class="n">{{ dl(o.delta.changeovers) }}</td>
+        <td>{% if can_edit %}
+          <form method="post" action="{{ url_for('stage_edit', schedule_id=sched.schedule_id) }}" class="inline-form">
+            <input type="hidden" name="kind" value="{{ o.kind }}"><input type="hidden" name="to" value="{{ seat_id(key) }}">
+            {% if o.from %}<input type="hidden" name="from" value="{{ seat_id(o.from) }}">{% else %}<input type="hidden" name="order_id" value="{{ o.order.order_id }}">{% endif %}
+            <input type="hidden" name="back" value="{{ url_for('schedule', schedule_id=sched.schedule_id, month=key[1][:7]) }}">
+            {% if o.frozen or here.frozen %}<input name="reason" placeholder="Reason (frozen)" required minlength="10" style="width:140px">{% endif %}
+            <button class="btn sm">Try it</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="10" class="muted">No truck can take this seat.</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="fine">Change vs now. Green is better. Nothing is saved until you click Save.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Versions{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="row-between">
+    <div><p class="eyebrow">Schedule versions</p><h1>Every draft, sign off and release</h1></div>
+    {% if g.user.role in ('planner','manager') %}<a class="btn primary" href="{{ url_for('scenarios') }}">New scenarios</a>{% endif %}
+  </div>
+  <p class="muted">Every version stays here with who drafted, signed off and released it.</p>
+  <table class="grid">
+    <thead><tr><th>Version</th><th>Name</th><th>Status</th><th>Drafted by</th><th>Signed off by</th><th>Released</th><th></th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+      <tr><td class="mono">v{{ s.schedule_id }}</td>
+        <td>{{ s.name }}{% if s.recommended %} <span class="pill rec">AI pick</span>{% endif %}</td>
+        <td><span class="pill st-{{ s.status }}">{{ s.status }}</span></td>
+        <td>{{ names.get(s.created_by, '') }}</td><td>{{ names.get(s.approved_by, '') }}</td>
+        <td class="mono">{{ s.released_at or '' }}</td>
+        <td><a class="btn sm" href="{{ url_for('schedule', schedule_id=s.schedule_id) }}">Open</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}How it is built{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>How it is built</h1>
+  <p class="muted">Prototype on the left, what TMHNA would run on the right.</p></div>
+</section>
+<section class="panel">
+  <h2>One loop, one set of data</h2>
+  <div class="loop four">
+    <div><span class="step">1</span><b>Forkcast</b><p>Forecasts each truck next to the SAP forecast.</p></div>
+    <div><span class="step">2</span><b>Demand planner</b><p>Picks Forkcast or the SAP number. That becomes the plan.</p></div>
+    <div><span class="step">3</span><b>ProdTogo</b><p>Seats booked orders first, then holds seats for the plan.</p></div>
+    <div><span class="step">4</span><b>Managers</b><p>Sign off and release to SAP and the line screens.</p></div>
+  </div>
+</section>
+<section class="panel">
+  <h2>Tech stack</h2>
+  <table class="grid stack-table">
+    <thead><tr><th>Layer</th><th>Prototype</th><th>Production target</th></tr></thead>
+    <tbody>
+      <tr><td><b>Front door</b></td><td>Work Zone style home page</td><td>SAP Build Work Zone with Fiori style apps. Joule as the front door, and Copilot in Teams reaches SAP through the Joule link</td></tr>
+      <tr><td><b>Apps</b></td><td>Flask and Jinja</td><td>CAP apps on SAP BTP</td></tr>
+      <tr><td><b>AI model</b></td><td>Keyword stand-in, so the demo runs offline</td><td>Azure OpenAI through SAP Generative AI Hub on AI Core, paid in AI Units and swappable. Forkcast uses it to combine dealer, internal SAP and external data. Agents move to Joule Studio later</td></tr>
+      <tr><td><b>Solver</b></td><td>scheduler.py</td><td>ProdTogo's own solver on BTP, writing planned orders through released SAP APIs. PP/DS can take over after the move to S/4HANA</td></tr>
+      <tr><td><b>Data</b></td><td>SQLite</td><td>SAP HANA Cloud, including the knowledge graph</td></tr>
+      <tr><td><b>Integration</b></td><td>Simulated events</td><td>Integration Suite is the backbone: ECC today, Cloud Connector to the AS/400 MES, Quote Connect, released APIs only</td></tr>
+      <tr><td><b>ERP</b></td><td>SQLite stand-in</td><td>Apps go live on today's customized ECC (TMH and Raymond) first. Target is S/4HANA Public Cloud, using THD as the template</td></tr>
+      <tr><td><b>After the S/4 move</b></td><td>Not built</td><td>Same apps, new connections in Integration Suite. Forkcast can feed IBP as an external forecast and PP/DS can take over scheduling. Nothing changes for the user</td></tr>
+      <tr><td><b>Identity</b></td><td>Demo accounts</td><td>Entra ID single sign on with MFA through SAP Cloud Identity Services and role collections</td></tr>
+    </tbody>
+  </table>
+  <p class="fine">Sources: TMHNA written answers (Dec 13) and the site visit. Any AI tool needs approval from Legal, IT and the AI Empowered Group before use.</p>
+</section>
+<section class="panel">
+  <h2>Controls built in</h2>
+  <table class="grid tight">
+    <thead><tr><th>Control</th><th>Type</th></tr></thead>
+    <tbody>
+      <tr><td>Only a demand planner changes the plan, and they cannot schedule</td><td>Preventive, segregation of duties</td></tr>
+      <tr><td>The AI only drafts, and it can only call the solver</td><td>Preventive</td></tr>
+      <tr><td>Nobody but a manager can change the 7 day freeze, and it needs a reason</td><td>Preventive</td></tr>
+      <tr><td>Whoever drafts or changes a schedule cannot sign it off</td><td>Preventive, segregation of duties</td></tr>
+      <tr><td>Every action by a person or the AI is logged</td><td>Detective</td></tr>
+    </tbody>
+  </table>
+</section>
+{% endblock %}

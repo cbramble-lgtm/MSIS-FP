@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Forkcast {{ t.code }}{% endblock %}
+{% block apptitle %}{% include "_forkcast_title.html" %}{% endblock %}
+{% block subnav %}{% include "forkcast/_nav.html" %}{% endblock %}
+{% block content %}
+<nav class="seg-tabs">{% for m in trucks %}<a class="{{ 'on' if m == t.code }}" href="{{ url_for('forkcast_truck', code=m) }}">{{ m }}</a>{% endfor %}</nav>
+<section class="page-head">
+  <div>
+    <h1>{{ t.model.name }}</h1>
+    <p class="muted">Trucks to plan from {{ first }} to {{ last }}</p>
+  </div>
+</section>
+
+<div class="fc-top">
+  <div class="num-card">
+    <small>SAP forecast</small><b>{{ t.dealer }}</b>
+    <span class="fine">Dealer numbers in SAP ECC today · off by {{ '%.0f' % (t.accuracy.dealer * 100) }}% the last 12 weeks</span>
+  </div>
+  <div class="num-card fork">
+    <small>Forkcast</small><b>{{ t.fork }}</b>
+    <span class="fine">{{ '%+d' % (t.fork - t.dealer) }} trucks ({{ '%+.1f' % (t.gap * 100) }}%) · off by {{ '%.0f' % (t.accuracy.fork * 100) }}% the last 12 weeks</span>
+  </div>
+  <div class="decide">
+    <small>Plan sent to ProdTogo</small>
+    {% if t.decision == 'forkcast' %}<b>Forkcast · {{ t.fork }}</b>
+    {% elif t.decision == 'dealer' %}<b>SAP forecast · {{ t.dealer }}</b>
+    {% else %}<b>SAP forecast · {{ t.dealer }}</b><span class="fine">Not reviewed yet</span>{% endif %}
+    {% if g.user.role == 'demand_planner' %}
+      <form method="post" action="{{ url_for('forkcast_decide', code=t.code) }}" class="decide-btns">
+        <button class="btn primary" name="choice" value="forkcast" {{ 'disabled' if t.decision == 'forkcast' }}>Use Forkcast</button>
+        <button class="btn" name="choice" value="dealer" {{ 'disabled' if t.decision == 'dealer' }}>Keep SAP forecast</button>
+      </form>
+      {% if t.decision %}<a class="fine" href="{{ url_for('prodtogo_home', month='2027-01') }}">See it in ProdTogo →</a>{% endif %}
+    {% else %}
+      <span class="fine">Only a demand planner can change the plan.</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="two-col even">
+  <section class="panel">
+    <h2>Why the numbers differ <small>Azure OpenAI weighs dealer, internal and external data</small></h2>
+    {% set SRC = {'Dealer track record': ('d', 'Dealer'), 'Open quotes': ('i', 'Internal'), 'Order trend': ('i', 'Internal'), 'Holiday weeks': ('e', 'External'), 'Market signal': ('e', 'External')} %}
+    <div class="wf">
+      <div class="wf-row total"><span>SAP forecast</span><span></span><b>{{ t.dealer }}</b></div>
+      {% for name, v, why in t.factors %}
+      <div class="wf-row">
+        <span><b>{{ name }}</b> <em class="src-tag {{ SRC.get(name, ('i',''))[0] }}">{{ SRC.get(name, ('i','Internal'))[1] }}</em><small>{{ why }}</small></span>
+        <span class="wf-track"><i class="{{ 'pos' if v >= 0 else 'neg' }}" style="width:{{ (v|abs / biggest * 50)|round(1) }}%"></i></span>
+        <b class="{{ 'up' if v > 0 else 'down' }}">{{ '%+d' % v }}</b>
+      </div>
+      {% endfor %}
+      <div class="wf-row total fork"><span>Forkcast</span><span></span><b>{{ t.fork }}</b></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Week by week</h2>
+    <div class="legend">
+      <span><i class="ln ln-actual"></i>Orders</span>
+      <span><i class="ln ln-dealer"></i>SAP forecast</span>
+      <span><i class="ln ln-fork"></i>Forkcast</span>
+    </div>
+    <div class="fc-wrap">{{ chart }}<div class="fc-tip" hidden></div></div>
+  </section>
+</div>
+<div class="two-col even">
+  <section class="panel">
+    <h2>Weekly numbers</h2>
+    <table class="grid tight">
+      <thead><tr><th>Week of</th><th class="n">SAP</th><th class="n">Forkcast</th><th class="n">Difference</th><th class="n">Plan now</th></tr></thead>
+      <tbody>{% for r in t.rows %}<tr><td>{{ r.label }}</td><td class="n">{{ r.dealer }}</td><td class="n"><b>{{ r.fork }}</b></td>
+        <td class="n {{ 'gap-hot' if r.fork != r.dealer }}">{{ '%+d' % (r.fork - r.dealer) if r.fork != r.dealer else '·' }}</td><td class="n">{{ r.plan }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <div>
+  <section class="panel">
+    <h2>Decisions for {{ t.code }}</h2>
+    {% if log %}<ul class="activity">{% for a in log %}<li><span class="avatar xs r-{{ a.role }}">{{ a.username[0]|upper }}</span><span><b>{{ a.detail }}</b><small>{{ a.username }} · {{ a.ts[5:16] }}</small></span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No decision yet. The plan is still the SAP forecast.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>What gets sent</h2>
+    <p class="fine">POST API_PLND_INDEP_RQMT_SRV · plant 1010 · as the demand planner</p>
+    <pre class="code small">{{ payload }}</pre>
+  </section>
+  </div>
+</div>
+{% include "forkcast/_chart_js.html" %}
+{% endblock %}

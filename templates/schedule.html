@@ -1,0 +1,417 @@
+{% extends "base.html" %}
+{% block title %}ProdTogo v{{ sched.schedule_id }}{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block mainclass %}page wide{% endblock %}
+{% macro delta(key) -%}
+  {%- if base_metrics and sched.status != 'released' -%}
+    {%- set dv = metrics.get(key, 0) - base_metrics.get(key, 0) -%}
+    {%- if dv != 0 -%}<em class="delta {{ 'good' if dv < 0 else 'bad' }}">{{ '+' if dv > 0 }}{{ dv }} vs released</em>{%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+{% block content %}
+{% set role = g.user.role %}
+<section class="page-head">
+  <div>
+    <div class="ver-row">
+      <select onchange="location.href=this.value" aria-label="Schedule version" class="ver-pick">
+        {% for o in versions %}<option value="{{ url_for('schedule', schedule_id=o.schedule_id, month=month) }}" {{ 'selected' if o.schedule_id == sched.schedule_id }}>v{{ o.schedule_id }} · {{ o.name }}</option>{% endfor %}
+      </select>
+      <span class="pill st-{{ sched.status }}">{{ {'draft': 'Draft', 'submitted': 'Waiting for sign off', 'approved': 'Signed off', 'released': 'Released'}.get(sched.status, sched.status) }}</span>
+      {% if sched.recommended %}<span class="pill rec">AI pick</span>{% endif %}
+    </div>
+    <h1>{{ sched.name }}</h1>
+    <p class="meta">{{ OBJECTIVES[sched.objective].label }} · drafted by {{ names.get(sched.created_by, 'AI') }} {{ sched.created_at[5:16] }}
+      {% if sched.approved_by %} · signed off by {{ names[sched.approved_by] }}{% endif %}{% if sched.released_at %} · released {{ sched.released_at[5:16] }}{% endif %}
+      {% if describe and describe != 'no what-ifs' %} · what-if: {{ describe }}{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    {% if role in ('planner', 'manager') and sched.status == 'released' %}
+      <form method="post" action="{{ url_for('manual_edit', schedule_id=sched.schedule_id) }}"><input type="hidden" name="month" value="{{ month }}">{% if selected %}<input type="hidden" name="seat" value="{{ seat_id(selected.key) }}">{% endif %}<button class="btn primary">Edit schedule</button></form>
+    {% endif %}
+    {% if role in ('planner', 'manager') %}<a class="btn" href="{{ url_for('scenarios') }}">Optimize schedule</a>{% endif %}
+    {% if sched.status == 'draft' and role in ('planner','manager') %}
+      <form method="post" action="{{ url_for('submit', schedule_id=sched.schedule_id) }}"><button class="btn primary">Submit for sign off</button></form>
+    {% endif %}
+    {% if sched.status == 'submitted' and role == 'manager' %}
+      <form method="post" action="{{ url_for('signoff', schedule_id=sched.schedule_id) }}"><button class="btn primary" {% if blockers %}disabled title="See what is blocking sign off"{% endif %}>Sign off</button></form>
+    {% endif %}
+    {% if sched.status == 'approved' and role == 'manager' %}
+      <form method="post" action="{{ url_for('release', schedule_id=sched.schedule_id) }}"><button class="btn primary">Release to the line</button></form>
+    {% endif %}
+    {% if can_edit or (sched.status == 'submitted' and role == 'manager') %}
+    <details class="more-menu"><summary class="btn" aria-label="More actions">More</summary>
+      <div class="menu-pop">
+        {% if can_edit and has_ai %}<form method="post" action="{{ url_for('reset_schedule', schedule_id=sched.schedule_id) }}" onsubmit="return confirm('Remove every manual change and go back to the AI version?')"><button>Reset to AI version</button></form>{% endif %}
+        {% if can_edit %}<form method="post" action="{{ url_for('delete_schedule', schedule_id=sched.schedule_id) }}" onsubmit="return confirm('Delete this draft?')"><button>Delete draft</button></form>{% endif %}
+        {% if sched.status == 'submitted' and role == 'manager' %}
+        <form method="post" action="{{ url_for('send_back', schedule_id=sched.schedule_id) }}" class="stack sm">
+          <input name="note" placeholder="Note to planner"><button>Send back to planner</button></form>{% endif %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</section>
+
+
+{% if fc_open %}
+<div class="banner fc-banner">
+  <div>
+    <b>Forecast updated in Forkcast:</b>
+    {% for c in fc_open %}{{ c.model_code }} {{ '+' if c.window_after >= c.window_before }}{{ c.window_after - c.window_before }} trucks by Jan 29 ({{ c.full_name }}){{ ', ' if not loop.last }}{% endfor %}.
+    Booked trucks stay put. Only holds change.
+    <details class="inline-more"><summary>Forecast changes</summary>
+      <table class="grid tight"><thead><tr><th>When</th><th>Who</th><th>Truck</th><th class="n">Plan to Apr 4</th><th class="n">In this window</th><th>Holds</th></tr></thead>
+      <tbody>{% for c in fc_changes %}<tr><td>{{ c.created_at[5:16] }}</td><td>{{ c.full_name }}</td><td>{{ c.model_code }} · {{ 'Forkcast' if c.source == 'forkcast' else 'SAP forecast' }}</td>
+        <td class="n">{{ c.plan_before }} → {{ c.plan_after }}</td><td class="n">{{ c.window_before }} → {{ c.window_after }}</td>
+        <td>{% if c.applied_schedule_id %}updated in v{{ c.applied_schedule_id }}{% else %}not yet{% endif %}</td></tr>{% endfor %}</tbody></table>
+    </details>
+  </div>
+  {% if g.user.role in ('planner', 'manager') %}
+  <form method="post" action="{{ url_for('forecast_holds', schedule_id=sched.schedule_id) }}"><input type="hidden" name="month" value="{{ month }}"><button class="btn primary">Update holds</button></form>
+  {% endif %}
+</div>
+{% endif %}
+
+{# One message at a time, the one that needs action first #}
+{% if pending %}
+<div class="banner unsaved">
+  <div><b>{{ pending|length }} unsaved change{{ 's' if pending|length != 1 }}</b> (orange ring)
+    <details class="inline-more"><summary>Show</summary><ul>{% for e in pending %}<li>{{ e.label }}{% if e.reason %} · “{{ e.reason }}”{% endif %}</li>{% endfor %}</ul></details></div>
+  <div class="unsaved-actions">
+    {% if pending|selectattr('reason', 'equalto', 'AI re-solve from here')|list %}
+    <form method="post" action="{{ url_for('resolve_undo', schedule_id=sched.schedule_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn">Undo re-solve</button></form>
+    {% else %}
+    <form method="post" action="{{ url_for('resolve_here', schedule_id=sched.schedule_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn ai">✦ Re-solve from here</button></form>
+    {% endif %}
+    <form method="post" action="{{ url_for('save_edits', schedule_id=sched.schedule_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn primary">Save changes</button></form>
+    <form method="post" action="{{ url_for('discard_edits', schedule_id=sched.schedule_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn">Discard</button></form>
+  </div>
+</div>
+{% elif sched.status == 'submitted' and role == 'manager' %}
+  <div class="banner {{ 'warn' if blockers else 'ok' }}">
+    {% if blockers %}<b>Sign off is blocked</b><ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul>
+    {% else %}<b>Ready for your sign off.</b>{% endif %}
+  </div>
+{% elif sched.status == 'draft' and sched.note %}
+  <div class="banner warn"><b>Sent back:</b> {{ sched.note }}</div>
+{% endif %}
+{% if can_edit and metrics.get('red') %}
+<div class="banner warn resolve">
+  <div><b>{{ metrics.red }} trucks are short of parts.</b>
+    {% if risk_parts %}<a href="{{ url_for('risk', schedule_id=sched.schedule_id, part=risk_parts[0].part_id) }}">See options</a>{% endif %}</div>
+  {% if role == 'manager' %}
+  <form method="post" action="{{ url_for('resolve', schedule_id=sched.schedule_id) }}" class="inline-form">
+    <input name="reason" placeholder="Reason for the frozen-day change" required minlength="10" value="">
+    <button class="btn primary">Apply all AI swaps</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% if can_edit and role == 'manager' and metrics.get('rule_flags') %}
+<div class="banner resolve">
+  <div><b>{{ metrics.rule_flags }} rule flag{{ 's' if metrics.rule_flags != 1 }} open.</b></div>
+  <form method="post" action="{{ url_for('override_all', schedule_id=sched.schedule_id) }}" class="inline-form">
+    <input name="reason" placeholder="Reason, such as extra floater on Mast" required minlength="10">
+    <button class="btn">Override all with reason</button>
+  </form>
+</div>
+{% endif %}
+
+{% if can_edit %}
+<section class="ask">
+  <form method="post" action="{{ url_for('ask', schedule_id=sched.schedule_id) }}" class="ask-form">
+    <span class="spark">✦</span>
+    <input name="text" placeholder="Ask the planning agent, like: prioritize the Summit national account this week" autocomplete="off">
+    <button class="btn primary">Preview</button>
+  </form>
+  {% if cr %}
+  <div class="cr {{ cr.status }}">
+    <p><b>“{{ cr.text }}”</b></p>
+    {% if cr_plan.kind == 'solve' %}
+      <div class="agent-steps two">
+        <div><b>Understood</b><ul>{% for u in cr_plan.understood %}<li>{{ u }}</li>{% endfor %}</ul></div>
+        {% if cr.status != 'rejected' %}<div><b>What changes</b><ul>{% for u in cr_plan.summary %}<li>{{ u }}</li>{% endfor %}</ul></div>{% endif %}
+      </div>
+      {% if cr.status != 'rejected' %}<details class="inline-more"><summary>Solver call</summary><pre class="code">{{ tool_call }}</pre></details>{% endif %}
+    {% else %}
+      <p>{{ cr.message }}</p>
+    {% endif %}
+    {% if cr.status == 'preview' %}
+      <form method="post" action="{{ url_for('apply_change', cr_id=cr.cr_id) }}"><button class="btn primary">Accept {{ 'new schedule' if cr_plan.kind == 'solve' else 'change' }}</button>
+      <a class="btn" href="{{ url_for('schedule', schedule_id=sched.schedule_id) }}">Discard</a></form>
+    {% elif cr.status == 'applied' %}<p class="pill st-approved">applied</p>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="sched-body">
+  <section class="chart-card">
+    <div class="chart-top">
+      <nav class="seg-tabs">
+        {% for m in months %}<a class="{{ 'on' if m == month }}" href="{{ url_for('schedule', schedule_id=sched.schedule_id, month=m) }}">{{ m|month_label }}</a>{% endfor %}
+      </nav>
+      <div class="legend">
+        <span><i class="lg s-built"></i>Built</span><span><i class="lg s-green"></i>Ready</span><span><i class="lg s-yellow"></i>Check</span>
+        <span><i class="lg s-red"></i>Short</span><span><i class="lg s-planned"></i>Forecast hold</span><span><i class="lg s-open"></i>Open</span><span><i class="lg frz"></i>Frozen</span><span><i class="dot rule"></i>Needs override</span><span><i class="dot warn"></i>Past build mistake</span><span><i class="dot note"></i>AI note</span>
+      </div>
+    </div>
+    {% if month_rows %}
+    <div class="seatmap-scroll">
+    <table class="seatmap">
+      <thead>
+        <tr><th class="dayh"></th>
+          {% for line_id, line in world.lines.items() %}
+            <th colspan="7" class="lineh">{{ line.name }}<small>takt {{ line.takt_min }} min · {{ line.slots_per_day }} seats a day</small></th>
+            {% if not loop.last %}<th class="gap"></th>{% endif %}
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+      {% set ns = namespace(marked=false, today=false) %}
+      {% for kind, day in month_rows %}
+        {% if kind == 'seat' and not ns.today %}{% set ns.today = true %}
+          <tr class="today-line"><td colspan="17"><span>Today</span></td></tr>{% endif %}
+        {% set frz = kind == 'seat' and result[(world.lines|list|first, day, 1)].frozen %}
+        {% if kind == 'seat' and not frz and not ns.marked %}
+          {% set ns.marked = true %}
+          <tr class="freeze-line"><td colspan="17"><span>Freeze ends</span></td></tr>
+        {% endif %}
+        <tr class="{{ 'frozen-row' if frz }}{{ ' built-row' if kind == 'built' }}">
+          <th class="day"><a href="{{ url_for('day_view', schedule=sched.schedule_id, d=day) }}">{{ nice(day) }}</a></th>
+          {% for line_id, line in world.lines.items() %}
+            {% for s in range(1, line.slots_per_day + 1) %}
+              <td class="seatcell">
+              {% if kind == 'built' %}
+                {% set bt = built.get((line_id, day, s)) %}
+                <span class="seat s-built" title="Built · SO {{ bt.order_no }}">{{ bt.model_code if bt else '·' }}</span>
+              {% else %}
+                {% set info = result[(line_id, day, s)] %}
+                <a class="seat s-{{ info.status }}{{ ' frz' if info.frozen }}{{ ' sel' if selected and selected.key == info.key }}{{ ' chg' if info.key in changed }}"
+                   href="{{ url_for('schedule', schedule_id=sched.schedule_id, seat=seat_id(info.key), month=month) }}#panel"
+                   title="{% if info.order %}SO {{ info.order.order_no }} · {{ world.describe(info.order) }} · due {{ info.order.due_date }}{% elif info.forecast %}Forecast hold: {{ world.models[info.forecast].name }}{% if info.hold_reason %} · {{ info.hold_reason }}{% endif %}{% else %}Open seat{% endif %}">
+                  {% if info.order %}{{ info.order.model_code }}{% elif info.forecast %}{{ info.forecast }}{% else %}·{% endif %}
+                  {% if info.needs_override %}<i class="dot rule" title="Rule flag: needs a manager override"></i>
+                  {% elif info.flags|selectattr('code', 'equalto', 'WARN')|list %}<i class="dot warn" title="Past build mistake on this build type"></i>
+                  {% elif info.hold_reason or info.flags|selectattr('overridden')|list %}<i class="dot note" title="Build combination checked, AI note inside"></i>{% endif %}
+                </a>
+              {% endif %}
+              </td>
+              {% if s == 3 %}<td class="aisle"></td>{% endif %}
+            {% endfor %}
+            {% if not loop.last %}<td class="gap"></td>{% endif %}
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endif %}
+    {% if outlook %}
+    <div class="outlook">
+      <h2>Outlook <small>no seats yet</small></h2>
+      <table class="grid">
+        <thead><tr><th>Week of</th><th>Line</th><th class="n">Seats</th><th class="n">Forkcast plan</th><th>Mix</th><th class="n">Booked</th><th style="width:170px">Load</th><th>Open quotes</th></tr></thead>
+        <tbody>{% for w in outlook %}{% for l in w.lines %}
+          <tr><td>{% if loop.first %}{{ nice(w.week)[4:] }}{% endif %}</td><td>{{ l.line.name.split(' · ')[0] }}</td>
+            <td class="n">{{ l.cap }}</td><td class="n"><b>{{ l.plan }}</b></td>
+            <td class="fine mono">{% for m, q in l.mix %}{{ m }} {{ q }}{{ ' · ' if not loop.last }}{% endfor %}</td><td class="n">{{ l.booked }}</td>
+            <td><div class="cov"><b class="{{ 'risk' if l.load > 100 }}" style="width:{{ [l.load, 100]|min }}%"></b></div><span class="fine">{{ l.load }}% of seats</span></td>
+            <td class="fine">{% if loop.first %}{% for q in w.quotes %}{{ q.dealer.split(' (')[0] }} {{ q.qty }}× {{ q.model_code }}{{ '; ' if not loop.last }}{% endfor %}{% endif %}</td></tr>
+        {% endfor %}{% endfor %}</tbody>
+      </table>
+
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="side" id="panel">
+  {% if selected %}
+    {% set info = selected %}
+    <div class="side-head">
+      <p class="eyebrow">{{ world.lines[info.line_id].name.split(' · ')[0] }} · seat {{ 'ABCDEF'[info.slot-1] }}</p>
+      <h2>{{ nice(info.day) }}</h2>
+      <div class="chips">
+        <span class="pill s-{{ info.status }}">{{ {'green':'ready','yellow':'check','red':'short of parts','planned':'forecast hold','open':'open'}[info.status] }}</span>
+        {% if info.frozen %}<span class="pill frozen">frozen</span>{% endif %}
+      </div>
+    </div>
+    {% if info.order %}
+      {% set o = info.order %}
+      <dl class="facts">
+        <dt>Order</dt><dd><a href="{{ url_for('order', order_id=o.order_id, schedule=sched.schedule_id) }}">SO {{ o.order_no }}</a>{% if o.priority == 'rush' %} <span class="pill hot">rush</span>{% endif %}</dd>
+        <dt>Dealer</dt><dd>{{ world.dealers[o.dealer_id].name }}</dd>
+        <dt>Truck</dt><dd>{{ world.describe(o) }}</dd>
+        <dt>Due</dt><dd>{{ nice(o.due_date) }}</dd>
+      </dl>
+    {% elif info.forecast %}
+      <dl class="facts"><dt>Held for</dt><dd>{{ world.models[info.forecast].name }}</dd><dt>Why</dt><dd>{{ 'Held on purpose' if info.hold_reason else 'Forkcast plan, not booked yet' }}</dd></dl>
+      {% if info.hold_reason %}<h3>AI notes</h3><ul class="flags"><li class="fl-yellow"><b>Early hold</b><span>{{ info.hold_reason }}</span></li></ul>{% endif %}
+    {% endif %}
+
+    {% if info.flags %}
+    <h3>AI notes</h3>
+    <ul class="flags">
+      {% for f in info.flags %}
+      <li class="fl-{{ f.level }}{{ ' done' if f.overridden }}">
+        <b>{{ RULES.get(f.code, {'PART_SHORT':'Part short','PART_RISK':'Part at risk','LATE':'Late','WARN':'Past build issue'}.get(f.code, f.code)) }}</b>
+        <span>{{ f.text }}</span>
+        {% if f.level == 'rule' %}
+          {% if f.overridden %}<small class="ok">Overridden with a reason.</small>
+          {% elif role == 'manager' and can_edit %}
+            <form method="post" action="{{ url_for('override_rule', schedule_id=sched.schedule_id) }}" class="stack sm">
+              <input type="hidden" name="order_id" value="{{ info.order.order_id }}">
+              <input type="hidden" name="rule_code" value="{{ f.code }}">
+              <input type="hidden" name="back" value="{{ request.full_path }}">
+              <input name="reason" placeholder="Reason (required)" required minlength="10">
+              <button class="btn sm">Override</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% set risky = info.parts|selectattr('status', 'equalto', 'risk')|list %}
+    {% if info.order and risky and role in ('planner', 'manager') and not (info.flags|selectattr('code', 'equalto', 'PART_RISK')|selectattr('overridden')|list) %}
+    {% set rp = risky[0].part_id %}
+    <div class="risk-call">
+      <p class="eyebrow">Part lands the day before</p>
+      <p>{{ world.parts[rp].name }} arrives just in time for this run. Move the trucks back, or keep them if you trust the shipment.</p>
+      <div class="move-btns">
+        <a class="btn sm primary" href="{{ url_for('risk', schedule_id=sched.schedule_id, part=rp) }}">See options</a>
+        {% if can_edit or sched.status == 'released' %}
+        <form method="post" action="{{ url_for('risk_apply', schedule_id=sched.schedule_id) }}">
+          <input type="hidden" name="part" value="{{ rp }}"><input type="hidden" name="code" value="keep"><input type="hidden" name="month" value="{{ month }}">
+          <button class="btn sm">Keep them, part will make it</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% if ai_fix %}
+    {% set other = result[ai_fix.to] %}
+    <div class="ai-fix">
+      <p class="eyebrow">AI fix</p>
+      <p>Swap with <b>{{ nice(ai_fix.to[1]) }} seat {{ 'ABCDEF'[ai_fix.to[2]-1] }}</b>
+        ({% if other.order %}SO {{ other.order.order_no }} {{ other.order.model_code }}{% elif other.forecast %}hold{% else %}open seat{% endif %}).
+        Clears {{ ai_fix.clears|map('replace', 'PART_RISK', 'part at risk')|map('replace', 'LATE', 'late')|map('replace', 'HARD_B2B', 'hard build')|map('replace', 'TAKT', 'over takt')|map('replace', 'ISSUE', 'past problem')|join(', ') }} without adding new flags.</p>
+      <form method="post" action="{{ url_for('stage_edit', schedule_id=sched.schedule_id) }}">
+        <input type="hidden" name="kind" value="swap"><input type="hidden" name="back" value="{{ request.full_path }}">
+        <input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="from" value="{{ seat_id(info.key) }}"><input type="hidden" name="to" value="{{ seat_id(ai_fix.to) }}">
+        <button class="btn primary wide">Apply AI fix</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if suggestions %}
+    <h3>AI suggestion</h3>
+    <ul class="sugg">
+      {% for sg in suggestions[:2] %}
+        {% set other = result[sg.to] %}
+        <li>
+          Swap with <b>{{ nice(sg.to[1]) }} seat {{ 'ABCDEF'[sg.to[2]-1] }}</b>
+          ({% if other.order %}{{ other.order.model_code }}{% elif other.forecast %}hold{% else %}open{% endif %}). Clears the shortage.
+          {% if can_edit and (role == 'manager' or not (info.frozen or other.frozen)) %}
+          <form method="post" action="{{ url_for('stage_edit', schedule_id=sched.schedule_id) }}" class="stack sm">
+            <input type="hidden" name="kind" value="swap"><input type="hidden" name="back" value="{{ request.full_path }}">
+            <input type="hidden" name="from" value="{{ seat_id(info.key) }}"><input type="hidden" name="to" value="{{ seat_id(sg.to) }}">
+            {% if info.frozen or other.frozen %}<input name="reason" placeholder="Reason (frozen seat)" required minlength="10">{% endif %}
+            <button class="btn sm primary">Try this swap</button>
+          </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if info.forecast and not info.frozen and (can_edit or (role in ('planner', 'manager') and sched.status == 'released')) %}
+    <form method="post" action="{{ url_for('holds_to_end', schedule_id=sched.schedule_id) }}" class="stack sm">
+      <input type="hidden" name="seat" value="{{ seat_id(info.key) }}"><input type="hidden" name="month" value="{{ month }}">
+      <div class="move-btns hold-btns">
+        <button class="btn primary">Move hold to the end</button>
+        <button class="btn" name="mode" value="remove">Remove hold</button>
+      </div>
+      <small class="muted">Either way, booked trucks behind it move up one seat. Remove drops the hold when that order is not coming.</small>
+    </form>
+    {% endif %}
+    {% if info.order and (can_edit or (role in ('planner', 'manager') and sched.status == 'released')) and (role == 'manager' or not info.frozen) %}
+    <details class="cut-truck">
+      <summary>Dealer cut this truck?</summary>
+      <form method="post" action="{{ url_for('holds_to_end', schedule_id=sched.schedule_id) }}" class="stack sm">
+        <input type="hidden" name="seat" value="{{ seat_id(info.key) }}"><input type="hidden" name="month" value="{{ month }}">
+        <input type="hidden" name="mode" value="remove">
+        <input name="reason" placeholder="Reason, like: dealer reduced the order by one truck"{% if info.frozen %} required minlength="10"{% endif %}>
+        <button class="btn wide">Remove truck</button>
+        <small class="muted">The trucks behind it move up one seat. The order is cancelled only when you save.</small>
+      </form>
+    </details>
+    {% endif %}
+    {% if (can_edit or (role in ('planner', 'manager') and sched.status == 'released')) and (role == 'manager' or not info.frozen) %}
+    <h3>Move or swap</h3>
+    <form method="post" action="{{ url_for('stage_edit', schedule_id=sched.schedule_id) }}" class="move-form stack sm">
+      <input type="hidden" name="from" value="{{ seat_id(info.key) }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <select name="to" required aria-label="Target seat">
+        <option value="">Pick a seat on {{ world.lines[info.line_id].name.split(' · ')[0] }}</option>
+        {% for day_group in move_targets|groupby(1) %}<optgroup label="{{ nice(day_group.grouper) }}">
+          {% for sid_, _, lab in day_group.list %}<option value="{{ sid_ }}">{{ lab }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select>
+      {% if role == 'manager' %}<input name="reason" placeholder="Reason (needed for frozen seats)">{% endif %}
+      <div class="move-btns">
+        <button class="btn sm primary" name="kind" value="swap">Swap seats</button>
+        <button class="btn sm" name="kind" value="insert">Move here, shift the rest</button>
+      </div>
+      <small class="muted">The AI checks parts, rules and due dates. Nothing is saved until you click Save.</small>
+    </form>
+    <p class="seat-links"><a class="btn sm" href="{{ url_for('seat_options', schedule_id=sched.schedule_id, seat=seat_id(info.key)) }}">What could go in this seat?</a>
+      <a class="btn sm" href="{{ url_for('day_view', schedule=sched.schedule_id, d=info.day) }}">Reorder this day</a></p>
+    {% endif %}
+    {% if explain %}
+    <h3>Why the AI put it here</h3>
+      <ul class="why">{% for e in explain[:4] %}<li>{{ e }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if info.parts %}
+    <h3>Parts check</h3>
+    <table class="grid tight">
+      <tbody>{% for p in info.parts %}
+        <tr><td>{% if role in ('planner', 'manager') %}<a href="{{ url_for('risk', schedule_id=sched.schedule_id, part=p.part_id) }}">{{ world.parts[p.part_id].name }}</a>{% else %}{{ world.parts[p.part_id].name }}{% endif %}</td><td><span class="pill pt-{{ p.status }}">{{ p.status }}</span></td>
+          <td class="mono">{{ 'stock' if not p.next_arrival else p.next_arrival[5:] }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+    <p class="close-row"><a href="{{ url_for('schedule', schedule_id=sched.schedule_id, month=month) }}">Close</a></p>
+  {% else %}
+    {% if risk_parts %}
+    <h3 class="first">Parts to watch</h3>
+    <ul class="watch">{% for r in risk_parts[:4] %}
+      <li><b>{{ world.parts[r.part_id].name }}</b>
+        <small><span class="pill {{ 'pt-short' if r.short else 'pt-risk' }}">{{ 'short' if r.short else 'at risk' }}</span> {{ r.seats|length }} truck{{ 's' if r.seats|length != 1 }} from {{ nice(r.first)[4:] }}</small>
+        {% if role in ('planner', 'manager') %}<a class="btn sm" href="{{ url_for('risk', schedule_id=sched.schedule_id, part=r.part_id) }}">Options</a>{% endif %}</li>
+    {% endfor %}</ul>
+    {% endif %}
+    <h3>Seats by line</h3>
+    <table class="grid tight">
+      <thead><tr><th>Line</th><th class="n">Orders</th><th class="n">Holds</th><th class="n">Open</th></tr></thead>
+      <tbody>{% for l in line_load %}<tr><td>{{ l.line.name.split(' · ')[0] }}</td><td class="n">{{ l.orders }}</td><td class="n">{{ l.holds }}</td><td class="n">{{ l.open }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% if role in ('planner', 'manager') and sched.status in ('released', 'draft') and (can_edit or sched.status == 'released') and line_load|sum(attribute='holds') %}
+    <form method="post" action="{{ url_for('holds_to_end', schedule_id=sched.schedule_id) }}" class="stack sm">
+      <input type="hidden" name="month" value="{{ month }}">
+      <button class="btn wide">Move all holds to the end</button>
+      <small class="muted">For holds that are not coming through. Booked trucks move up.</small>
+    </form>
+    {% endif %}
+    {% if unscheduled %}<p class="fine">New orders are seated automatically. {{ unscheduled|length }} wait on parts and get a seat once the parts are confirmed.</p>{% endif %}
+    {% if activity %}
+    <h3>Recent changes</h3>
+    <ul class="activity">{% for a in activity %}<li><span class="avatar xs r-{{ a.role }}">{{ (a.username or 's')[0]|upper }}</span>
+      <span><b>{{ a.detail }}</b><small>{{ a.username }} · {{ a.ts[5:16] }}</small></span></li>{% endfor %}</ul>
+    {% endif %}
+    <p class="muted hint">Click a seat to see the truck{{ ' and change it' if can_edit }}.</p>
+  {% endif %}
+  </aside>
+</div>
+{% endblock %}

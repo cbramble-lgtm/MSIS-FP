@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Shortage trace{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block mainclass %}page wide{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>{{ part.name }}: who it hits</h1>
+  <p class="muted">Supplier to dealers, from the knowledge graph</p></div>
+  <a class="btn" href="{{ url_for('schedule', schedule_id=sched.schedule_id) }}">Back</a>
+</section>
+<section class="panel">
+  <h2>Trace</h2>
+  {% include "_graph.html" %}
+</section>
+{% if options %}
+<h2 class="group-title">Recovery options</h2>
+<div class="compare three">
+  {% for o in options %}
+  <div class="ccard {{ 'rec' if o.recommended }}">
+    {% if o.recommended %}<span class="rec-flag">Agent recommends</span>{% endif %}
+    <p class="eyebrow">Option {{ loop.index }}</p>
+    <h3>{{ o.title }}</h3>
+    <p>{{ o.detail }}</p>
+    <p class="fine"><b>Cost:</b> {{ o.cost }}</p>
+    <dl class="cm">
+      <dt>Short seats</dt><dd class="{{ 'bad' if o.m.get('red') }}">{{ m_now.get('red', 0) }} to {{ o.m.get('red', 0) }}</dd>
+      <dt>Late trucks</dt><dd>{{ m_now.get('late', 0) }} to {{ o.m.get('late', 0) }}</dd>
+      <dt>Open rule flags</dt><dd>{{ m_now.get('rule_flags', 0) }} to {{ o.m.get('rule_flags', 0) }}</dd>
+      <dt>Trucks seated</dt><dd>{{ m_now.get('scheduled', 0) }} to {{ o.m.get('scheduled', 0) }}</dd>
+    </dl>
+    {% if can_edit %}
+      {% if o.code == 'expedite' %}
+        <form method="post" action="{{ url_for('expedite', schedule_id=sched.schedule_id) }}"><input type="hidden" name="part" value="{{ part.part_id }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn wide">Draft expedite request</button></form>
+      {% elif g.user.role == 'manager' %}
+        <form method="post" action="{{ url_for('resolve' if o.code == 'resequence' else 'hold_open', schedule_id=sched.schedule_id) }}" class="stack sm">
+          <input name="reason" placeholder="Reason (freeze change)" required minlength="10">
+          <button class="btn {{ 'primary' if o.recommended }} wide">Apply option {{ loop.index }}</button></form>
+      {% else %}<p class="fine">Changes inside the freeze need a manager.</p>{% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% elif hit %}
+<section class="panel"><p>{{ hit|length }} seats are at risk from this part, but none are short. No recovery needed yet.</p></section>
+{% else %}
+<section class="panel"><p>No seat on this schedule is short of or at risk from {{ part.name }}.</p></section>
+{% endif %}
+{% if hit %}
+<section class="panel">
+  <h2>Affected seats ({{ hit|length }})</h2>
+  <table class="grid tight">
+    <thead><tr><th>Seat</th><th>Order</th><th>Dealer</th><th>Due</th><th>Status</th></tr></thead>
+    <tbody>{% for i in hit %}
+      <tr><td><a href="{{ url_for('schedule', schedule_id=sched.schedule_id, seat=seat_id(i.key)) }}#panel">{{ i.line_id }} {{ nice(i.day) }} {{ 'ABCDEF'[i.slot-1] }}</a>{{ ' 🔒' if i.frozen }}</td>
+        <td>SO {{ i.order.order_no }} · {{ i.order.model_code }}</td><td>{{ world.dealers[i.order.dealer_id].name }}</td>
+        <td>{{ nice(i.order.due_date) }}</td><td><span class="pill s-{{ i.status }}">{{ 'short' if i.status == 'red' else 'at risk' }}</span></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

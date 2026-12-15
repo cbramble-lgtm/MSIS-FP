@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instant Quote · Summit Material Handling</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>
+/* Instant Quote, customer side. Team 9 class prototype. Based on the team's InstantQuote cart.
+   Prices stay hidden until a truck is in the cart, and the final quote is an AI price range. */
+:root{color-scheme:light;--bg:#ffffff;--ink:#000000;--sf:#f2f2f2;--sf2:#e7e7e8;--ln:#d9d9da;--mut:#77787b;--g2:#a7a9ac;--or:#f36c24;--orh:#d95a16;--cut:14px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{margin:0;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(4vw,16px)}
+.proto{background:var(--or);color:#000;font-size:13px;font-weight:500;padding:6px 0}
+.proto .wrap{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{background:#000;color:#fff;border-bottom:1px solid #2c2c2e;position:sticky;top:0;z-index:20}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font-weight:800;font-size:22px;letter-spacing:-.03em}
+.logo i{display:grid;place-items:center;width:34px;height:34px;background:var(--or);clip-path:polygon(0 0,100% 0,100% 70%,70% 100%,0 100%)}
+.logo b{color:var(--or)}
+.logo small{font-size:13px;font-weight:500;color:#a7a9ac;letter-spacing:0;margin-left:6px;padding-left:12px;border-left:1px solid #3a3a3c}
+nav{display:flex;gap:6px;align-items:center}
+nav a{color:#fff;text-decoration:none;padding:10px 14px;font-weight:500;font-size:15px;border-bottom:2px solid transparent}
+nav a.on{border-color:var(--or)}
+nav a.back{color:#a7a9ac;font-size:13px;border:1px solid #3a3a3c;padding:6px 12px;margin-right:8px}
+nav a.back:hover{color:#fff;border-color:var(--or)}
+.cartbtn{display:flex;align-items:center;gap:8px}
+.badge{background:var(--or);color:#000;font-weight:800;font-size:13px;min-width:24px;height:24px;display:inline-grid;place-items:center;padding:0 6px;clip-path:polygon(0 0,100% 0,100% 70%,75% 100%,0 100%)}
+.hero{background:#000;color:#fff;padding:36px 0 30px;background-image:repeating-linear-gradient(-45deg,transparent 0 22px,#0d0d0d 22px 44px)}
+.hero .wrap{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.hero h1{font-size:clamp(32px,5vw,52px);font-weight:800;max-width:15ch}
+.hero p{color:#a7a9ac;margin:12px 0 0;max-width:52ch}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{background:transparent;border:1px solid #3a3a3c;color:#fff;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:500;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%)}
+.tab[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#000;font-weight:700}
+.tab:focus-visible,.btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:28px;padding-top:28px;padding-bottom:64px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:var(--sf);display:flex;flex-direction:column;clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,0 100%)}
+.card .art{background:var(--sf2);aspect-ratio:16/10;display:grid;place-items:center;position:relative}
+.card .art svg{width:88%;height:auto}
+.tag{position:absolute;left:12px;top:12px;font-size:13px;font-weight:700;padding:3px 10px;background:#000;color:#fff}
+.tag.ry{background:var(--ink);color:var(--bg)}
+.tag.code{left:auto;right:12px;background:var(--or);color:#000}
+.card .bd{padding:16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card h3{font-size:19px;font-weight:800}
+.spec{color:var(--mut);font-size:14px;margin:0}
+.pricehide{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}
+.pricehide svg{flex:none}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card .row{margin-top:auto;padding-top:10px}
+.btn{border:0;cursor:pointer;min-height:44px;padding:10px 18px;font-weight:700;background:var(--or);color:#000;clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);transition:background .15s}
+.btn:hover{background:var(--orh)}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn.ghost:hover{background:var(--sf2)}
+.btn.wide{width:100%;font-size:18px;min-height:56px}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.link{background:none;border:0;padding:6px 0;color:var(--mut);text-decoration:underline;cursor:pointer;font-size:14px;min-height:32px}
+.link:hover{color:var(--ink)}
+.cart{position:static;background:var(--bg);border:1.5px solid var(--ink);display:flex;flex-direction:column}
+.cart>.hd{background:var(--ink);color:var(--bg);padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+.cart>.hd h2{font-size:22px;font-weight:800}
+.cart .scrollable{overflow:visible;padding:4px 18px}
+.line{padding:14px 0;border-bottom:1px solid var(--ln)}
+.line .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.line h4{margin:0;font-size:16px;font-weight:700;line-height:1.25}
+.line .amt{font-weight:800;white-space:nowrap;text-align:right}
+.line .amt small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
+.line ul{margin:6px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mut)}
+.line ul li{display:flex;justify-content:space-between;gap:8px}
+.line ul li span:last-child{white-space:nowrap}
+.bw{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;font-weight:600;padding:3px 9px;background:#000;color:#fff}
+.bw i{width:7px;height:7px;border-radius:50%;background:#35c06f}
+.qty{display:inline-flex;align-items:center;border:1px solid var(--ln)}
+.qty button{width:34px;height:34px;border:0;background:var(--sf);cursor:pointer;font-weight:800}
+.qty span{min-width:30px;text-align:center;font-weight:700}
+.ups{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{border:1.5px dashed var(--or);background:color-mix(in srgb,var(--or) 8%,transparent);padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer;min-height:34px;text-align:left}
+.chip:hover{background:color-mix(in srgb,var(--or) 18%,transparent)}
+.chip.on{border-style:solid;background:var(--or);color:#000}
+.fin{background:var(--sf);margin:0 -18px;padding:14px 18px;border-top:1px solid var(--ln)}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;font-weight:700}
+.sw input{appearance:none;width:52px;height:30px;background:var(--g2);position:relative;cursor:pointer;flex:none;clip-path:polygon(0 0,100% 0,100% 70%,85% 100%,0 100%);transition:background .2s}
+.sw input::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;background:#fff;transition:left .2s}
+.sw input:checked{background:var(--or)}
+.sw input:checked::after{left:26px;background:#000}
+.finopts{display:grid;gap:10px;margin-top:12px}
+.finopts label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--ln)}
+.seg button{border:0;background:transparent;padding:8px 4px;min-height:38px;cursor:pointer;font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fine{font-size:13px;color:var(--mut);margin:8px 0 0}
+.tot{padding:14px 18px 18px;border-top:1.5px solid var(--ink)}
+.tot dl{margin:0 0 12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px}
+.tot dt{color:var(--mut)}
+.tot dd{margin:0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tot .mo{color:var(--or);font-weight:800;font-size:18px}
+/* AI price range */
+.airange{background:#000;color:#fff;padding:14px 16px;margin:0 0 12px;position:relative;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%)}
+.airange .k{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffb185}
+.airange .k svg{color:var(--or)}
+.airange .k span{margin-left:auto;font-size:11px;font-weight:500;letter-spacing:0;text-transform:none;color:#a7a9ac}
+.airange .rng{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.airange .rng em{font-style:normal;color:#a7a9ac;font-weight:500;font-size:18px;margin:0 6px}
+.airange .bar{position:relative;height:8px;background:#2a2a2c;margin:10px 0 4px}
+.airange .bar b{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#ff9a5c,var(--or))}
+.airange .bar i{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff}
+.airange .scale{display:flex;justify-content:space-between;font-size:11px;color:#a7a9ac}
+.airange details{margin-top:10px;border-top:1px solid #2c2c2e;padding-top:8px}
+.airange summary{cursor:pointer;font-size:13px;font-weight:700;list-style:none}
+.airange summary::-webkit-details-marker{display:none}
+.airange summary::after{content:" +";color:var(--or)}
+.airange details[open] summary::after{content:" −"}
+.why{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:7px}
+.why li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:13px;align-items:baseline}
+.why li b{font-weight:700}
+.why li small{grid-column:2;color:#a7a9ac;font-size:12px}
+.src{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 7px;align-self:center}
+.src.d{background:#3a3a3c;color:#fff}.src.s{background:var(--or);color:#000}.src.i{background:#fff;color:#000}
+.recs{padding:12px 0 6px}
+.recs h3{font-size:15px;font-weight:800;margin-bottom:8px}
+.rec{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;margin-bottom:6px;border-left:4px solid var(--or);background:var(--sf)}
+.rec p{margin:0;font-size:14px;line-height:1.3}
+.rec p small{color:var(--mut);display:block}
+.rec .btn{min-height:36px;padding:6px 12px;font-size:14px;flex:none}
+.empty{padding:30px 0;text-align:center;color:var(--mut)}
+.empty svg{width:120px;opacity:.6}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:none;align-items:center;justify-content:center;padding:16px}
+.over.open{display:flex}
+.modal{background:var(--bg);width:min(980px,100%);height:calc(100vh - 32px);max-height:860px;grid-template-rows:minmax(0,1fr);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);overflow:hidden;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}
+.modal .l{background:#000;color:#fff;padding:24px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;min-height:0}
+.modal .l .art{background:#121212;padding:16px}
+.modal .l h2{font-size:clamp(26px,3vw,34px);font-weight:800}
+.modal .l p{color:#a7a9ac;margin:0;font-size:15px}
+.live{margin-top:auto;border-top:1px solid #333;padding-top:14px}
+.live .n{font-size:clamp(26px,3vw,34px);font-weight:800;color:var(--or);line-height:1.05}
+.live .s{color:#a7a9ac;font-size:14px}
+.modal .r{overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:22px 24px 0;display:flex;flex-direction:column}
+.grp{border:0;padding:0;margin:0 0 18px}
+.grp legend{font-weight:800;font-size:16px;margin-bottom:8px;padding:0}
+.opt{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--ln);margin-bottom:-1px;cursor:pointer;min-height:44px}
+.opt:hover{background:var(--sf)}
+.opt input{accent-color:var(--or);width:18px;height:18px;flex:none}
+.opt span{flex:1}
+.opt em{font-style:normal;font-weight:600;white-space:nowrap;color:var(--mut);font-size:13px}
+.opt:has(input:checked){background:color-mix(in srgb,var(--or) 10%,transparent);border-color:var(--or);position:relative}
+.opt:has(input:checked) em{color:var(--ink)}
+.upbox{border:2px solid var(--or);padding:14px;margin-bottom:18px;position:relative}
+.upbox h3{font-size:16px;font-weight:800;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.upbox h3 b{background:var(--or);color:#000;font-size:12px;padding:2px 8px}
+.mfoot{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--ln);padding:14px 0 18px;margin-top:auto;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.x{position:absolute;top:10px;right:14px;background:none;border:0;color:#fff;font-size:28px;cursor:pointer;width:44px;height:44px;z-index:2}
+.toast{position:fixed;right:16px;bottom:16px;z-index:40;width:min(400px,calc(100% - 32px));background:#000;color:#fff;padding:16px 18px;border-left:6px solid var(--or);transform:translateY(140%);transition:transform .3s;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.toast:not(.show){visibility:hidden;transition:transform .3s,visibility 0s .3s}
+.toast.show{transform:none}
+.toast h4{margin:0 0 4px;font-size:16px}
+.toast p{margin:0 0 10px;color:#a7a9ac;font-size:14px}
+.toast .chip{color:#fff}
+.toast .chip.on{color:#000}
+.mbar{display:none}
+.qpage{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px;padding-top:28px;padding-bottom:64px;align-items:start}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.form .full{grid-column:1/-1}
+.f label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.f input,.f select,.f textarea{width:100%;font-size:16px;padding:12px;border:1.5px solid var(--ln);background:var(--bg);min-height:48px}
+.f textarea{min-height:110px;resize:vertical}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--or);outline:0}
+.f .err{color:#d93a00;font-size:13px;display:none;margin-top:4px}
+.f.bad input,.f.bad select{border-color:#d93a00}
+.f.bad .err{display:block}
+.radios{display:flex;gap:8px;flex-wrap:wrap}
+.f label.opt,.f label.check{display:flex;margin:0;font-weight:500}
+.f .opt input,.f .check input{width:20px;height:20px;min-height:0;padding:0;flex:none}
+.radios .opt{margin:0;flex:1 1 120px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mut)}
+.check input{accent-color:var(--or);width:20px;height:20px;flex:none;margin-top:1px}
+.sum{border:1.5px solid var(--ink);position:sticky;top:84px}
+.sum .hd{background:var(--ink);color:var(--bg);padding:14px 18px}
+.sum .hd h2{font-size:22px;font-weight:800}
+.sum .in{padding:4px 18px}
+.dealer{background:var(--sf);padding:14px;font-size:14px}
+.dealer b{display:block;font-size:16px}
+.done{padding:48px 0 80px;max-width:760px}
+.done .stamp{display:inline-block;background:var(--or);color:#000;font-weight:800;padding:6px 14px;margin-bottom:18px;clip-path:polygon(0 0,100% 0,100% 70%,90% 100%,0 100%)}
+.done h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+.done p{font-size:17px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:24px 0}
+.steps div{background:var(--sf);padding:16px;border-top:4px solid var(--or)}
+.steps b{display:block;font-size:17px;margin-bottom:4px}
+.steps span{font-size:14px;color:var(--mut)}
+footer{background:#000;color:#a7a9ac;font-size:13px;padding:22px 0}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.view{display:none}.view.on{display:block}
+.integ{background:var(--sf);padding:40px 0;border-top:1.5px solid var(--ink)}
+.integ h2{font-size:clamp(26px,3vw,34px);font-weight:800}
+.integ .lead{max-width:68ch;margin:10px 0 20px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.flow div{background:var(--bg);padding:16px;border-top:4px solid var(--g2);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+.flow div.me{background:#000;color:#fff;border-color:var(--or)}
+.flow b{display:block;font-size:18px;margin-bottom:4px}
+.flow span{font-size:14px;color:var(--mut)}
+.flow .me span{color:#a7a9ac}
+@media(max-width:800px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.flow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}.cart{position:static;max-height:none}.cart .scrollable{overflow:visible}.qpage{grid-template-columns:minmax(0,1fr)}.sum{position:static;order:-1}}
+@media(max-width:1000px){.mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#000;color:#fff;padding:10px 16px;gap:12px;align-items:center;justify-content:space-between;border-top:3px solid var(--or)}.mbar b{font-size:20px}.mbar small{display:block;color:#a7a9ac;font-size:13px}body.cat{padding-bottom:72px}.toast{bottom:84px}}
+@media(max-width:760px){.modal{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto;max-height:calc(100vh - 32px);overflow-y:auto}.modal .r{overflow:visible}.modal .l .art{display:none}.steps{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){nav a.hide{display:none}.form{grid-template-columns:minmax(0,1fr)}.hero{padding:26px 0 22px}.grid{grid-template-columns:minmax(0,1fr)}.logo small{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body class="cat">
+<div class="proto"><div class="wrap"><span><b>Class prototype</b> · synthetic data · not a TMHNA or SAP product</span><span>Customer view, as a cart on a dealer website</span></div></div>
+<header><div class="wrap">
+  <a class="logo" href="#catalog" aria-label="Instant Quote home"><i><svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 2h9l5 5v9H2z" fill="none" stroke="#000" stroke-width="2.6"/><path d="M6 9h6M6 13h4" stroke="#000" stroke-width="2.6"/></svg></i><span>Instant<b>Quote</b></span><small>Summit Material Handling</small></a>
+  <nav><a href="/" class="back" title="Back to TMHNA Work Zone">← Work Zone</a><a href="#catalog" id="navCat" class="hide on">Build a quote</a><a href="#catalog" class="cartbtn" id="navCart">Cart <span class="badge" id="badge">0</span></a></nav>
+</div></header>
+
+<section class="view on" id="vCatalog">
+  <div class="hero"><div class="wrap">
+    <div><h1>Build your fleet, get a fair price range</h1><p>Spec your trucks, add them to the cart, and get an AI price range in seconds.</p></div>
+    <div class="tabs" role="group" aria-label="Filter by brand" id="tabs"></div>
+  </div></div>
+  <div class="wrap main">
+    <div><div class="grid" id="grid"></div></div>
+    <aside class="cart" id="cart" aria-label="Your quote cart"></aside>
+  </div>
+</section>
+
+<section class="view" id="vQuote"><div class="wrap qpage" id="qpage"></div></section>
+<section class="view" id="vDone"><div class="wrap done" id="done"></div></section>
+
+<section class="integ"><div class="wrap">
+  <h2>Where the range comes from</h2>
+  <p class="lead">Instant Quote runs on SAP BTP. Integration Suite pulls the data, and Azure OpenAI through SAP Generative AI Hub turns it into a range.</p>
+  <div class="flow">
+    <div><b>SAP pricing</b><span>List prices and option rules from SAP ECC today, S/4HANA later</span></div>
+    <div><b>Dealer history</b><span>Past deals, discounts and location from Quote Connect</span></div>
+    <div class="me"><b>Instant Quote AI</b><span>Azure OpenAI on BTP gives a range, never one fixed price</span></div>
+    <div><b>ProdTogo</b><span>Open build slots, so the range and the build window match</span></div>
+  </div>
+  <p class="fine">Simulated. Build windows come live from the ProdTogo demo. Financing estimates would come from TICF.</p>
+</div></section>
+<div class="mbar" id="mbar"></div>
+<div class="over" id="over" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<footer><div class="wrap"><span>Team 9 class prototype · Instant Quote customer view</span><span>Not affiliated with or endorsed by Toyota Material Handling or Raymond. Sample data only.</span></div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $$=n=>'$'+Math.round(n).toLocaleString('en-US');
+const $k=n=>'$'+(Math.round(n/500)*500).toLocaleString('en-US');
+const TRUCK=['ecb','icb','reach','pallet','picker'];
+const LOCK='<svg width="14" height="14" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const SPARK='<svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2l2.2 6.3L20 10l-5.8 1.7L12 18l-2.2-6.3L4 10l5.8-1.7z" fill="currentColor"/></svg>';
+
+/* Sample catalog. Trucks built at Columbus carry the same codes as Forkcast and ProdTogo. */
+const P=[
+ {id:'t-e3',code:'8FBE20U',brand:'Toyota',cat:'ecb',name:'8FBE20U 3-Wheel Electric',spec:'Class I · 4,000 lb · 48V · indoor',price:38500},
+ {id:'t-e4',code:'8FBC25U',brand:'Toyota',cat:'ecb',name:'8FBC25U Core Electric',spec:'Class I · 5,000 lb · 48V · indoor/outdoor',price:42900},
+ {id:'t-ic',code:'8FG35U',brand:'Toyota',cat:'icb',name:'8FG35U Mid IC Pneumatic',spec:'Class V · 8,000 lb · LP · yard and dock',price:52900},
+ {id:'t-pj',brand:'Toyota',cat:'pallet',name:'8HBW23 Electric Walkie Pallet Jack',spec:'Class III · 4,500 lb · 24V · dock and aisle',price:8900},
+ {id:'r-rt',brand:'Raymond',cat:'reach',name:'7500 Reach-Fork Truck',spec:'Class II · 4,500 lb · 36V · narrow aisle',price:49500},
+ {id:'r-op',brand:'Raymond',cat:'picker',name:'5500 Orderpicker',spec:'Class II · 3,000 lb · 36V · case picking',price:41200},
+ {id:'r-cb',code:'4260',brand:'Raymond',cat:'ecb',name:'4260 Stand-Up Counterbalanced',spec:'Class I · 4,000 lb · 36V · dock and trailer',price:39900},
+ {id:'r-wp',brand:'Raymond',cat:'pallet',name:'8210 Walkie Pallet Truck',spec:'Class III · 4,500 lb · 24V · retail and dock',price:7800}
+];
+const G=[
+ {id:'mast',label:'Mast',cats:['ecb','icb'],opts:[['2-stage, 130" lift',0],['3-stage, 189" lift',2400],['Quad, 240" lift',4800]]},
+ {id:'mastR',label:'Mast',cats:['reach','picker'],opts:[['Triple, 270" lift',0],['Triple, 321" lift',3600],['Triple, 366" lift',6200]]},
+ {id:'fuel',label:'Fuel',cats:['icb'],opts:[['LP gas',0],['Dual fuel, LP and gasoline',1100],['Diesel',1600]]},
+ {id:'batt',label:'Battery',cats:['ecb','reach','picker'],opts:[['Lead-acid with charger',0],['Lithium-ion with charger',9800]]},
+ {id:'battP',label:'Battery',cats:['pallet'],opts:[['Lead-acid with charger',0],['Lithium-ion with charger',2900]]},
+ {id:'forks',label:'Fork length',cats:['ecb','icb','reach'],opts:[['42"',0],['48"',350],['60"',620]]},
+ {id:'forksP',label:'Fork length',cats:['pallet'],opts:[['48" single',0],['60" double-pallet',780]]},
+ {id:'tires',label:'Tires',cats:['ecb','icb'],opts:[['Standard',0],['Non-marking',680],['Solid pneumatic',1450]]}
+];
+const ACC=[
+ ['side','Integral side shifter',1850,['ecb','icb','reach']],
+ ['fpos','Hydraulic fork positioner',3200,['ecb','icb']],
+ ['blue','Blue pedestrian safety light',420,TRUCK],
+ ['led','LED work light package',560,['ecb','icb','reach','picker']],
+ ['cold','Cold storage package',2900,['ecb','reach','pallet','picker']],
+ ['cab','Enclosed cab with heater',4500,['icb']],
+ ['cam','Mast camera and laser fork guide',1350,['reach','picker']],
+ ['alarm','Travel alarm',180,TRUCK]
+];
+const WARR={label:'3-year extended warranty',pct:.07};
+const PM={label:'3-year planned maintenance',ecb:2600,icb:3400,reach:3000,picker:2800,pallet:1100};
+const ADD=[
+ {id:'train',name:'Operator certification training',price:250,unit:'per operator',why:'Recommended for every new truck',when:c=>c.trucks>0,qty:c=>Math.max(2,c.trucks)},
+ {id:'tele',name:'Fleet management upgrade',price:1200,unit:'per truck',why:'Operator access control and impact alerts for 2+ trucks',when:c=>c.trucks>=2,qty:c=>c.trucks},
+ {id:'chg',name:'Opportunity fast charger',price:3400,unit:'each',why:'Lithium-ion trucks can charge on breaks',when:c=>c.li>0,qty:()=>1},
+ {id:'rack',name:'Rack end guards, set of 10',price:1150,unit:'per set',why:'Narrow-aisle trucks in your quote',when:c=>c.aisle>0,qty:()=>1}
+];
+const HOST={name:'Summit Material Handling',where:'Indianapolis, IN',zone:2,deals:1240};
+const DELIV=450, APR=7.9;
+const byId=id=>P.find(p=>p.id===id);
+const groupsFor=cat=>G.filter(g=>g.cats.includes(cat));
+const accFor=cat=>ACC.filter(a=>a[3].includes(cat));
+
+const KEY='iq-team9-v2';
+const seed=()=>({filter:'All',items:[],adds:[],fin:{on:true,term:60,down:10},next:1});
+const example=()=>({filter:'All',items:[
+ {uid:1,pid:'t-e4',qty:2,sel:{mast:1,batt:0,forks:1,tires:1},acc:['side','blue'],warr:false,pm:false,fin:true},
+ {uid:2,pid:'r-cb',qty:1,sel:{mast:1,batt:1,forks:0},acc:['blue'],warr:true,pm:false,fin:true}],
+ adds:[],fin:{on:true,term:60,down:10},next:3});
+let S;
+S=seed();   // every visit starts with an empty cart
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* Build windows, live from ProdTogo's public API */
+const BW={};
+function loadWindows(){
+  const codes=[...new Set(S.items.map(i=>byId(i.pid).code).filter(Boolean))].filter(c=>!(c in BW));
+  codes.forEach(c=>{BW[c]=null;fetch('/api/v1/build-window?model='+encodeURIComponent(c)).then(r=>r.ok?r.json():null).then(j=>{BW[c]=j;renderCartIfOpen()}).catch(()=>{})});
+}
+const renderCartIfOpen=()=>{if($('#vCatalog').classList.contains('on'))renderCart()};
+const bwText=c=>{const j=BW[c];return j&&j.label?j.label.replace('Estimated build between ','Builds ').replace(' and ',' to '):''};
+
+function unit(it){
+  const p=byId(it.pid);let base=p.price,opts=0,rows=[];
+  for(const g of groupsFor(p.cat)){const o=g.opts[it.sel[g.id]||0];if(o[1])rows.push([g.label+': '+o[0],o[1]]);opts+=o[1]}
+  for(const a of accFor(p.cat))if(it.acc.includes(a[0])){rows.push([a[1],a[2]]);opts+=a[2]}
+  const w=it.warr?Math.round((base+opts)*WARR.pct/10)*10:0, m=it.pm?PM[p.cat]:0;
+  if(w)rows.push([WARR.label,w]);if(m)rows.push([PM.label,m]);
+  return{base,opts,w,m,total:base+opts+w+m,rows};
+}
+const warrCost=it=>{const u=unit({...it,warr:false,pm:false});return Math.round(u.total*WARR.pct/10)*10};
+const pmt=(amt,n)=>{const r=APR/100/12;return amt<=0?0:amt*r/(1-Math.pow(1+r,-n))};
+
+/* AI price range (simulated). In production: Azure OpenAI via SAP Generative AI Hub on BTP,
+   grounded on SAP pricing, the dealer's deal history and location, and internal build data. */
+function aiRange(list,ctx){
+  let lo=.04,hi=.09;                         // dealer history: similar fleets closed 4 to 9% under list
+  const why=[['d','Dealer history','Similar fleets at this dealer closed 4 to 9% under list ('+HOST.deals.toLocaleString()+' past deals)']];
+  if(ctx.trucks>=3){lo+=.01;hi+=.015;why.push(['d','Fleet size',ctx.trucks+' trucks, so volume pricing applies'])}
+  lo-=.005;hi-=.005;why.push(['d','Dealer location',HOST.where+', freight zone '+HOST.zone]);
+  why.push(['s','SAP pricing','List prices and option rules from SAP']);
+  if(ctx.built>0){hi+=.01;why.push(['i','Internal data','Open build slots at Columbus in January'])}
+  else why.push(['i','Internal data','Cost floor and stock levels']);
+  const low=list*(1-hi),high=list*(1-lo);
+  return{low,high,mid:(low+high)/2,lo,hi,why};
+}
+function totals(){
+  let veh=0,fv=0,trucks=0,li=0,aisle=0,built=0;
+  for(const it of S.items){const u=unit(it),t=u.total*it.qty;veh+=t;trucks+=it.qty;if(S.fin.on&&it.fin)fv+=t;const p=byId(it.pid);
+    if((it.sel.batt||it.sel.battP)===1)li+=it.qty;if(['reach','picker'].includes(p.cat))aisle+=it.qty;if(p.code)built+=it.qty}
+  const ctx={trucks,li,aisle,built};
+  const recs=ADD.filter(a=>a.when(ctx)&&!S.adds.some(x=>x.id===a.id));
+  S.adds=S.adds.filter(x=>ADD.find(a=>a.id===x.id).when(ctx));
+  const adds=S.adds.reduce((s,x)=>s+ADD.find(a=>a.id===x.id).price*x.qty,0);
+  const deliv=trucks*DELIV, list=veh+adds+deliv;
+  const R=aiRange(list,ctx), k=list?R.mid/list:1;
+  const fvm=fv*k, down=fvm*S.fin.down/100, financed=fvm-down, mo=pmt(financed,S.fin.term);
+  return{veh,adds,deliv,list,R,trucks,fv:fvm,down,financed,mo,recs,ctx};
+}
+
+function rangeHTML(t){
+  const R=t.R, w=R.hi*100+2;
+  const pos=v=>(v-(1-w/100))/(w/100)*100;
+  return `<div class="airange"><div class="k">${SPARK}AI price range<span>Azure OpenAI · SAP BTP</span></div>
+   <div class="rng">${$k(R.low)}<em>to</em>${$k(R.high)}</div>
+   <div class="bar"><b style="left:${pos(1-R.hi)}%;right:${100-pos(1-R.lo)}%"></b><i style="left:calc(100% - 2px)"></i></div>
+   <div class="scale"><span>Lower</span><span>List ${$k(t.list)}</span></div>
+   <details><summary>Why this range</summary><ul class="why">${R.why.map(w=>`<li><span class="src ${w[0]}">${{d:'Dealer',s:'SAP',i:'Internal'}[w[0]]}</span><b>${esc(w[1])}</b><small>${esc(w[2])}</small></li>`).join('')}</ul></details></div>`;
+}
+
+/* Truck drawings: original side profiles */
+function art(cat){
+  const O='var(--or)',K='#1a1a1a',G2='#77787b',L='#a7a9ac';
+  const wheel=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${K}"/><circle cx="${x}" cy="${y}" r="${r*.45}" fill="${G2}"/><circle cx="${x-r*.15}" cy="${y-r*.15}" r="${r*.15}" fill="${L}"/>`;
+  const sh=`<ellipse cx="120" cy="142" rx="104" ry="5" fill="#000" opacity=".18"/>`;
+  let s='';
+  if(cat==='ecb'||cat==='icb'){
+    s=`<rect x="48" y="14" width="9" height="122" fill="${K}"/><rect x="58" y="20" width="6" height="116" fill="#333"/>
+    <path d="M22 128h40v8H16z" fill="${G2}"/><rect x="18" y="122" width="44" height="5" fill="${L}"/>
+    <path d="M70 70h96l10 10v46H70z" fill="${O}"/><path d="M70 70h96l10 10H70z" fill="#fff" opacity=".22"/>
+    <path d="M160 64h30q10 0 10 12v50h-40z" fill="#2a2a2a"/><rect x="160" y="64" width="40" height="5" fill="${G2}"/>
+    <path d="M86 70V24h70l14 46" fill="none" stroke="${K}" stroke-width="5"/><path d="M82 24h80" stroke="${K}" stroke-width="6"/>
+    <path d="M118 66h26v-16q-6-6-14-4l-12 4z" fill="${K}"/><rect x="98" y="48" width="4" height="22" fill="${K}"/><circle cx="100" cy="46" r="7" fill="none" stroke="${K}" stroke-width="3"/>
+    ${cat==='icb'?`<rect x="174" y="30" width="5" height="34" fill="${G2}"/>`:''}
+    ${wheel(92,124,cat==='icb'?20:16)}${wheel(176,126,cat==='icb'?17:13)}`;
+  }else if(cat==='reach'||cat==='picker'){
+    const pk=cat==='picker';
+    s=`<rect x="${pk?118:58}" y="6" width="9" height="130" fill="${K}"/><rect x="${pk?128:68}" y="12" width="6" height="124" fill="#333"/>
+    <path d="M18 132h${pk?92:46}v6H18z" fill="${G2}"/>
+    ${pk?`<path d="M56 54h62v8H56z" fill="${O}"/><path d="M60 54V28h4v26M110 54V28h4v26M60 28h54" stroke="${K}" stroke-width="3" fill="none"/><circle cx="86" cy="30" r="7" fill="${K}"/><rect x="81" y="37" width="10" height="17" fill="${K}"/><path d="M40 64h70v4H40z" fill="${L}"/>`
+         :`<path d="M22 72h40v5H22zM36 72V48h4v24" fill="${L}"/><path d="M36 48h28" stroke="${L}" stroke-width="4"/>`}
+    <path d="M${pk?136:78} 62h76q14 0 14 14v56H${pk?136:78}z" fill="${O}"/><path d="M${pk?136:78} 62h76q14 0 14 14H${pk?136:78}z" fill="#fff" opacity=".22"/>
+    ${pk?'':`<path d="M110 62V22h52v40" fill="none" stroke="${K}" stroke-width="5"/><path d="M104 22h64" stroke="${K}" stroke-width="6"/><rect x="150" y="70" width="40" height="44" fill="#2a2a2a"/>`}
+    ${wheel(30,134,7)}${wheel(pk?118:96,134,7)}${wheel(200,128,12)}`;
+  }else{
+    s=`<path d="M20 120h138v12H20z" fill="${G2}"/><path d="M20 120h138v3H20z" fill="${L}"/>
+    <path d="M150 74h50q8 0 8 8v50h-58z" fill="${O}"/><path d="M150 74h50q8 0 8 8h-58z" fill="#fff" opacity=".22"/>
+    <rect x="158" y="84" width="38" height="8" fill="${K}"/>
+    <path d="M190 74L222 26" stroke="${K}" stroke-width="7" stroke-linecap="round"/><path d="M210 22h22" stroke="${K}" stroke-width="9" stroke-linecap="round"/>
+    ${wheel(36,134,7)}${wheel(120,134,7)}${wheel(180,130,12)}`;
+  }
+  return `<svg viewBox="0 0 240 150" role="img" aria-label="Truck illustration">${sh}${s}</svg>`;
+}
+
+/* Catalog: no prices until the truck is in the cart */
+function renderTabs(){
+  $('#tabs').innerHTML=['All','Toyota','Raymond'].map(b=>`<button class="tab" aria-pressed="${S.filter===b}" data-f="${b}">${b==='All'?'All brands':b}</button>`).join('');
+}
+function renderGrid(){
+  $('#grid').innerHTML=P.filter(p=>S.filter==='All'||p.brand===S.filter).map(p=>`<article class="card">
+    <div class="art"><span class="tag ${p.brand==='Raymond'?'ry':''}">${p.brand}</span>${p.code?'<span class="tag code">Built in Columbus</span>':''}${art(p.cat)}</div>
+    <div class="bd"><h3>${p.name}</h3><p class="spec">${p.spec}</p><div class="pricehide">${LOCK}Price shows in your cart</div>
+    <div class="row"><button class="btn" data-cfg="${p.id}">Customize</button><button class="btn ghost" data-quick="${p.id}">Quick add</button></div></div></article>`).join('');
+}
+
+/* Cart: line prices, then the AI range instead of one fixed total */
+function lineHTML(it){
+  const p=byId(it.pid),u=unit(it);
+  const li=groupsFor(p.cat).some(g=>g.id.startsWith('batt'))&&!(it.sel.batt||it.sel.battP);
+  const lg=groupsFor(p.cat).find(g=>g.id.startsWith('batt'));
+  const bw=p.code?bwText(p.code):'';
+  return `<div class="line"><div class="top"><div><h4>${p.brand} ${p.name}</h4><span class="spec">${$$(u.base)} list</span></div>
+   <div class="amt">${$$(u.total*it.qty)}<small>list</small></div></div>
+   ${u.rows.length?`<ul>${u.rows.map(r=>`<li><span>${esc(r[0])}</span><span>+${$$(r[1])}</span></li>`).join('')}</ul>`:''}
+   ${bw?`<span class="bw"><i></i>${esc(bw)}</span>`:''}
+   <div class="ups">
+    ${it.warr?'':`<button class="chip" data-up="warr" data-u="${it.uid}">+ ${WARR.label} ${$$(warrCost(it))}</button>`}
+    ${it.pm?'':`<button class="chip" data-up="pm" data-u="${it.uid}">+ ${PM.label} ${$$(PM[p.cat])}</button>`}
+    ${li?`<button class="chip" data-up="li" data-u="${it.uid}">Upgrade to lithium-ion +${$$(lg.opts[1][1])}</button>`:''}
+   </div>
+   <div class="row" style="justify-content:space-between;margin-top:8px">
+    <span class="qty"><button data-q="-1" data-u="${it.uid}" aria-label="Decrease quantity">−</button><span>${it.qty}</span><button data-q="1" data-u="${it.uid}" aria-label="Increase quantity">+</button></span>
+    <span class="row">${S.fin.on?`<label class="check" style="font-size:13px;align-items:center"><input type="checkbox" data-fin="${it.uid}" ${it.fin?'checked':''}>Finance</label>`:''}
+    <button class="link" data-edit="${it.uid}">Edit</button><button class="link" data-rm="${it.uid}">Remove</button></span>
+   </div></div>`;
+}
+function renderCart(){
+  loadWindows();
+  const t=totals(),n=t.trucks;
+  $('#badge').textContent=n;
+  const segs=(k,vals,f)=>`<div class="seg">${vals.map(v=>`<button data-fk="${k}" data-fv="${v}" aria-pressed="${S.fin[k]===v}">${f(v)}</button>`).join('')}</div>`;
+  $('#cart').innerHTML=`<div class="hd"><h2>Your quote</h2><span>${n} truck${n===1?'':'s'}</span></div>
+  <div class="scrollable">
+   ${S.items.length?S.items.map(lineHTML).join(''):`<div class="empty">${art('pallet')}<p>Your cart is empty. Add a truck to start a quote.</p></div>`}
+   ${S.adds.map(x=>{const a=ADD.find(z=>z.id===x.id);return `<div class="line"><div class="top"><div><h4>${a.name}</h4><span class="spec">${x.qty} × ${$$(a.price)} ${a.unit}</span></div><div class="amt">${$$(a.price*x.qty)}</div></div><div class="row" style="justify-content:flex-end"><button class="link" data-rma="${a.id}">Remove</button></div></div>`}).join('')}
+   ${t.recs.length?`<div class="recs"><h3>Recommended for this order</h3>${t.recs.map(a=>{const q=a.qty(t.ctx);return `<div class="rec"><p>${a.name}<small>${a.why} · ${q} × ${$$(a.price)}</small></p><button class="btn" data-add="${a.id}" data-n="${q}">Add ${$$(a.price*q)}</button></div>`}).join('')}</div>`:''}
+   <div class="fin">
+    <label class="sw" for="finOn"><span>I need financing on vehicles</span><input type="checkbox" id="finOn" ${S.fin.on?'checked':''}></label>
+    ${S.fin.on?`<div class="finopts"><div><label>Term</label>${segs('term',[36,48,60,72],v=>v+' mo')}</div><div><label>Down payment</label>${segs('down',[0,10,20],v=>v+'%')}</div></div>
+    <p class="fine">Estimate at ${APR}% APR (sample rate) on the middle of the range, before tax. Final terms come from TICF.</p>`:''}
+   </div>
+  </div>
+  <div class="tot">
+   ${S.items.length?rangeHTML(t):''}
+   <dl>
+   <dt>List, trucks and options</dt><dd>${$$(t.veh)}</dd>
+   ${t.adds?`<dt>Add-ons</dt><dd>${$$(t.adds)}</dd>`:''}
+   <dt>Delivery and setup</dt><dd>${$$(t.deliv)}</dd>
+   ${S.fin.on&&t.fv?`<dt class="mo">Est. monthly</dt><dd class="mo">about ${$$(t.mo)}/mo</dd>`:''}
+  </dl>
+  <button class="btn wide" id="submitQ" ${S.items.length?'':'disabled'}>Send to dealer</button>
+  <div class="row" style="justify-content:space-between"><span class="fine">Tax not included.</span>${S.items.length?'<button class="link" id="clear">Clear cart</button>':'<button class="link" id="reseed">Load example cart</button>'}</div></div>`;
+  $('#mbar').innerHTML=`<div><small>${n} truck${n===1?'':'s'} · AI range</small><b>${S.items.length?$k(t.R.low)+' to '+$k(t.R.high):'$0'}</b></div><button class="btn" id="mView">View cart</button>`;
+  save();
+}
+
+/* Configurator: options without prices */
+let draft=null;
+function openCfg(pid,uid){
+  const ex=uid&&S.items.find(i=>i.uid===uid);
+  draft=ex?JSON.parse(JSON.stringify(ex)):{uid:0,pid,qty:1,sel:{},acc:[],warr:false,pm:false,fin:true};
+  renderCfg();$('#over').classList.add('open');document.body.style.overflow='hidden';
+  setTimeout(()=>$('#modal .x').focus(),30);
+}
+function renderCfg(){
+  const p=byId(draft.pid);
+  const picked=groupsFor(p.cat).filter(g=>(draft.sel[g.id]||0)>0).length+draft.acc.length+(draft.warr?1:0)+(draft.pm?1:0);
+  const gr=groupsFor(p.cat).map(g=>`<fieldset class="grp"><legend>${g.label}</legend>${g.opts.map((o,i)=>`<label class="opt"><input type="radio" name="g-${g.id}" data-g="${g.id}" value="${i}" ${(draft.sel[g.id]||0)===i?'checked':''}><span>${o[0]}</span><em>${o[1]?'Upgrade':'Included'}</em></label>`).join('')}</fieldset>`).join('');
+  const ac=`<fieldset class="grp"><legend>Add-ons</legend>${accFor(p.cat).map(a=>`<label class="opt"><input type="checkbox" data-a="${a[0]}" ${draft.acc.includes(a[0])?'checked':''}><span>${a[1]}</span><em>Add-on</em></label>`).join('')}</fieldset>`;
+  const up=`<div class="upbox"><h3><b>Recommended</b>Protect this truck</h3>
+   <label class="opt"><input type="checkbox" data-p="warr" ${draft.warr?'checked':''}><span>${WARR.label}<br><small class="spec">Powertrain and electrical, 6,000 hours</small></span></label>
+   <label class="opt"><input type="checkbox" data-p="pm" ${draft.pm?'checked':''}><span>${PM.label}<br><small class="spec">Scheduled service visits by the dealer</small></span></label></div>`;
+  $('#modal').innerHTML=`<div class="l" style="position:relative"><button class="x" aria-label="Close">×</button>
+   <span class="tag" style="position:static;align-self:flex-start;background:var(--or);color:#000">${p.brand}</span>
+   <h2 id="mTitle">${p.name}</h2><p>${p.spec}</p><div class="art">${art(p.cat)}</div>
+   <div class="live"><div class="s">${picked} upgrade${picked===1?'':'s'} picked</div><div class="n">${LOCK} Price in your cart</div>
+   <div class="s">Your cart shows the price and an AI price range for the whole order.</div></div></div>
+   <div class="r">${gr}${ac}${up}
+   <div class="mfoot"><span class="qty"><button data-dq="-1" aria-label="Decrease quantity">−</button><span>${draft.qty}</span><button data-dq="1" aria-label="Increase quantity">+</button></span>
+   <button class="btn" id="cfgSave">${draft.uid?'Update cart':'Add to cart'}</button></div></div>`;
+}
+function closeCfg(){$('#over').classList.remove('open');document.body.style.overflow='';draft=null}
+function addItem(it){
+  if(it.uid){const i=S.items.findIndex(x=>x.uid===it.uid);S.items[i]=it;renderCart();return}
+  it.uid=S.next++;S.items.push(it);renderCart();toastUp(it);
+}
+
+let tt;
+function toastUp(it){
+  const p=byId(it.pid),lg=groupsFor(p.cat).find(g=>g.id.startsWith('batt'));
+  const chips=[];
+  if(lg&&!it.sel[lg.id])chips.push(`<button class="chip" data-up="li" data-u="${it.uid}">Lithium-ion +${$$(lg.opts[1][1])}</button>`);
+  if(!it.warr)chips.push(`<button class="chip" data-up="warr" data-u="${it.uid}">${WARR.label} +${$$(warrCost(it))}</button>`);
+  if(!it.pm)chips.push(`<button class="chip" data-up="pm" data-u="${it.uid}">Maintenance plan +${$$(PM[p.cat])}</button>`);
+  $('#toast').innerHTML=`<button class="x" style="top:4px;right:4px" data-tclose aria-label="Dismiss">×</button><h4>Added: ${p.brand} ${p.name}</h4>${chips.length?`<p>Buyers of this truck often add:</p><div class="ups">${chips.join('')}</div>`:''}`;
+  $('#toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('show'),9000);
+}
+function applyUp(uid,k){
+  const it=S.items.find(i=>i.uid===uid);if(!it)return;
+  if(k==='warr')it.warr=true;else if(k==='pm')it.pm=true;
+  else{const g=groupsFor(byId(it.pid).cat).find(g=>g.id.startsWith('batt'));it.sel[g.id]=1}
+  renderCart();
+}
+
+/* Send to dealer */
+function renderQuote(){
+  const t=totals();
+  if(!S.items.length){location.hash='catalog';return}
+  const f=(id,lab,type,full,extra='')=>`<div class="f ${full?'full':''}"><label for="${id}">${lab}</label><input id="${id}" name="${id}" type="${type}" ${extra}><div class="err">Please fill this in.</div></div>`;
+  $('#qpage').innerHTML=`<div><h1 style="font-size:clamp(32px,4vw,46px);font-weight:800;margin-bottom:8px">Send your quote to the dealer</h1>
+   <p class="spec" style="font-size:16px;margin-bottom:24px">The dealer confirms the final price inside your range. Nothing is ordered or charged.</p>
+   <form class="form" id="qform" novalidate>
+    ${f('first','First name','text',0,'autocomplete="given-name" required')}${f('last','Last name','text',0,'autocomplete="family-name" required')}
+    ${f('company','Company','text',1,'autocomplete="organization" required')}
+    ${f('email','Work email','email',0,'autocomplete="email" required')}${f('phone','Phone','tel',0,'autocomplete="tel" required')}
+    ${f('zip','Delivery ZIP code','text',0,'inputmode="numeric" maxlength="5" required')}
+    <div class="f"><label for="when">Buying timeline</label><select id="when"><option>Within 30 days</option><option>1 to 3 months</option><option>3 to 6 months</option><option>Just budgeting</option></select></div>
+    <div class="f full dealer"><span class="spec">This quote goes to</span><b>${HOST.name}</b><span class="spec">${HOST.where} · lands in Quote Connect</span></div>
+    <div class="f full"><label>Best way to reach you</label><div class="radios">${['Email','Phone','Text'].map((m,i)=>`<label class="opt"><input type="radio" name="pref" value="${m}" ${i?'':'checked'}><span>${m}</span></label>`).join('')}</div></div>
+    <div class="f full"><label for="notes">Notes for the dealer (optional)</label><textarea id="notes" placeholder="Trade-ins, site conditions, shift patterns, delivery dates"></textarea></div>
+    <div class="f full"><label class="check"><input type="checkbox" id="ok" required><span>I agree to be contacted by this dealer about this quote.</span></label><div class="err">Please confirm so the dealer can reach you.</div></div>
+    <div class="full row"><button class="btn wide" type="submit" style="flex:1">Send to dealer</button><a class="btn ghost" href="#catalog" style="text-decoration:none;display:inline-grid;place-items:center">Back to cart</a></div>
+   </form></div>
+   <aside class="sum"><div class="hd"><h2>Quote summary</h2></div><div class="in">
+    ${S.items.map(it=>{const p=byId(it.pid),u=unit(it);return `<div class="line"><div class="top"><div><h4>${it.qty} × ${p.brand} ${p.name}</h4></div><div class="amt">${$$(u.total*it.qty)}<small>list</small></div></div>${u.rows.length?`<ul>${u.rows.map(r=>`<li><span>${esc(r[0])}</span><span>+${$$(r[1])}</span></li>`).join('')}</ul>`:''}</div>`}).join('')}
+    ${S.adds.map(x=>{const a=ADD.find(z=>z.id===x.id);return `<div class="line"><div class="top"><h4>${x.qty} × ${a.name}</h4><div class="amt">${$$(a.price*x.qty)}</div></div></div>`}).join('')}
+   </div><div class="tot">${rangeHTML(t)}<dl><dt>Delivery and setup</dt><dd>${$$(t.deliv)}</dd>
+    ${S.fin.on&&t.fv?`<dt>Financing</dt><dd>${S.fin.term} mo, ${S.fin.down}% down</dd><dt class="mo">Est. monthly</dt><dd class="mo">about ${$$(t.mo)}/mo</dd>`:`<dt>Financing</dt><dd>Not requested</dd>`}</dl>
+    <p class="fine">Sample prices for the demo. Tax not included.</p></div></aside>`;
+  $('#qform').addEventListener('submit',e=>{
+    e.preventDefault();let bad=false;
+    for(const el of e.target.querySelectorAll('[required]')){
+      const v=el.type==='checkbox'?el.checked:el.value.trim();
+      let okv=!!v;if(el.id==='email')okv=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.value.trim());if(el.id==='zip')okv=/^\d{5}$/.test(el.value.trim());
+      el.closest('.f').classList.toggle('bad',!okv);if(!okv&&!bad){el.focus();bad=true}
+    }
+    if(bad)return;
+    const d=new Date(),id='IQ-'+d.getFullYear()+'-'+String(Math.floor(1000+Math.random()*9000));
+    const sent={id,first:$('#first').value.trim(),email:$('#email').value.trim(),dealer:HOST.name,pref:e.target.pref.value,low:t.R.low,high:t.R.high,mo:S.fin.on&&t.fv?t.mo:0,n:t.trucks};
+    S.items=[];S.adds=[];S.last=sent;save();location.hash='quote-sent';
+  });
+}
+function renderDone(){
+  const s=S.last;if(!s){location.hash='catalog';return}
+  $('#done').innerHTML=`<span class="stamp">Quote ${esc(s.id)} sent</span><h1>Thanks, ${esc(s.first)}. Your quote is with the dealer.</h1>
+   <p>${esc(s.n)} truck${s.n===1?'':'s'}, AI price range ${$k(s.low)} to ${$k(s.high)}${s.mo?`, about ${$$(s.mo)}/mo`:''}, sent to <b>${esc(s.dealer)}</b>. A copy goes to ${esc(s.email)}.</p>
+   <div class="steps"><div><b>Dealer review</b><span>A rep checks specs and the build window, usually within one business day.</span></div><div><b>${esc(s.pref)} follow-up</b><span>They contact you the way you asked.</span></div><div><b>Final price</b><span>A firm price inside your range${s.mo?' and financing terms':''}.</span></div></div>
+   <p class="fine">Prototype: no data was sent anywhere.</p>
+   <div class="row" style="margin-top:20px"><a class="btn" href="#catalog" style="text-decoration:none;display:inline-grid;place-items:center">Start a new quote</a></div>`;
+}
+
+function route(){
+  const h=location.hash.slice(1)||'catalog';
+  const v={catalog:'vCatalog','submit-quote':'vQuote','quote-sent':'vDone'}[h]||'vCatalog';
+  for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id===v);
+  document.body.classList.toggle('cat',v==='vCatalog');
+  $('#mbar').style.display=v==='vCatalog'?'':'none';
+  $('#navCat').classList.toggle('on',v==='vCatalog');
+  $('#badge').textContent=S.items.reduce((n,i)=>n+i.qty,0);
+  if(v==='vQuote')renderQuote();if(v==='vDone')renderDone();
+  if(v==='vCatalog'){renderTabs();renderGrid();renderCart()}
+  window.scrollTo(0,0);
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
+  if(d.f){S.filter=d.f;renderTabs();renderGrid();save()}
+  else if(d.cfg)openCfg(d.cfg);
+  else if(d.quick)addItem({uid:0,pid:d.quick,qty:1,sel:{},acc:[],warr:false,pm:false,fin:true});
+  else if(d.edit)openCfg(null,+d.edit);
+  else if(d.rm){S.items=S.items.filter(i=>i.uid!==+d.rm);renderCart()}
+  else if(d.rma){S.adds=S.adds.filter(x=>x.id!==d.rma);renderCart()}
+  else if(d.add){S.adds.push({id:d.add,qty:+d.n});renderCart()}
+  else if(d.q){const it=S.items.find(i=>i.uid===+d.u);it.qty=Math.max(1,it.qty+ +d.q);renderCart()}
+  else if(d.up){applyUp(+d.u,d.up);b.classList.add('on');b.disabled=true}
+  else if(d.fk){S.fin[d.fk]=+d.fv;renderCart()}
+  else if(d.dq){draft.qty=Math.max(1,draft.qty+ +d.dq);renderCfg()}
+  else if('tclose' in d)$('#toast').classList.remove('show');
+  else if(b.classList.contains('x')&&b.closest('#modal'))closeCfg();
+  else if(b.id==='cfgSave'){const it=draft;closeCfg();addItem(it)}
+  else if(b.id==='submitQ')location.hash='submit-quote';
+  else if(b.id==='clear'){S.items=[];S.adds=[];renderCart()}
+  else if(b.id==='reseed'){const f=S.filter;S=example();S.filter=f;renderCart()}
+  else if(b.id==='mView'||b.id==='navCart'){e.preventDefault();if(!$('#vCatalog').classList.contains('on'))location.hash='catalog';setTimeout(()=>$('#cart').scrollIntoView({behavior:'smooth'}),40)}
+});
+document.addEventListener('change',e=>{
+  const el=e.target,d=el.dataset;
+  if(el.id==='finOn'){S.fin.on=el.checked;renderCart()}
+  else if(d.fin){S.items.find(i=>i.uid===+d.fin).fin=el.checked;renderCart()}
+  else if(draft&&d.g){draft.sel[d.g]=+el.value;renderCfg()}
+  else if(draft&&d.a){draft.acc=el.checked?[...draft.acc,d.a]:draft.acc.filter(x=>x!==d.a);renderCfg()}
+  else if(draft&&d.p){draft[d.p]=el.checked;renderCfg()}
+});
+$('#over').addEventListener('click',e=>{if(e.target.id==='over')closeCfg()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&draft)closeCfg()});
+window.addEventListener('hashchange',route);
+route();
+}
+</script>
+</body>
+</html>

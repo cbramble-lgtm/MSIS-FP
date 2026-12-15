@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_delta.html" import dl %}
+{% block title %}Part at risk{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>{{ part.name }} might be late</h1>
+  <p class="muted">{% if late %}{{ late.hit|length }} truck{{ 's' if late.hit|length != 1 }} run short if {{ asn }} lands {{ late_days }} days late.{% else %}{{ hit|length }} truck{{ 's' if hit|length != 1 }} at risk right now. Pick a way to protect the schedule.{% endif %}</p></div>
+  <a class="btn" href="{{ url_for('schedule', schedule_id=sched.schedule_id) }}">Back</a>
+</section>
+<section class="panel late-ship">
+  <h2>Is a shipment going to be late?</h2>
+  <form method="get" class="late-form">
+    <input type="hidden" name="part" value="{{ part.part_id }}">
+    <label>Shipment
+      <select name="asn" required><option value="">Pick a shipment</option>
+        {% for sh in ships %}<option value="{{ sh.asn }}" {{ 'selected' if sh.asn == asn }}>{{ sh.asn }} · {{ sh.qty }} units · due {{ nice(sh.arrival_date) }}</option>{% endfor %}
+      </select></label>
+    <label>Days late <input type="number" name="late" min="1" max="30" value="{{ late_days or '' }}" required></label>
+    <button class="btn">Show trucks it hits</button>
+  </form>
+  {% if late %}
+    {% if late.hit %}
+    <table class="grid tight">
+      <thead><tr><th>Truck</th><th>Dealer</th><th>Seat now</th><th>Moves to</th></tr></thead>
+      <tbody>
+      {% set dest = dict(late.moves) %}
+      {% for i in late.hit %}
+        <tr><td>SO {{ i.order.order_no }} · {{ i.order.model_code }}</td><td>{{ world.dealers[i.order.dealer_id].name }}</td>
+          <td>{{ nice(i.day) }} {{ 'ABCDEF'[i.slot-1] }}{% if i.frozen %} · frozen{% endif %}</td>
+          <td>{% if i.key in dest %}{% set k = dest[i.key] %}{{ nice(k[1]) }} {{ 'ABCDEF'[k[2]-1] }}{% else %}<span class="pill s-red">can't move</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="fine">Late {{ dl(late.after.get('late', 0) - late.before.get('late', 0)) }} · short {{ dl(late.after.get('red', 0) - late.before.get('red', 0)) }} compared with doing nothing.
+      Trucks that don't need this part move up into the open seats.</p>
+    {% if g.user.role in ('planner', 'manager') and late.moves and (can_edit or sched.status == 'released') %}
+    <form method="post" action="{{ url_for('risk_apply', schedule_id=sched.schedule_id) }}" class="row-form">
+      <input type="hidden" name="part" value="{{ part.part_id }}"><input type="hidden" name="code" value="late">
+      <input type="hidden" name="asn" value="{{ asn }}"><input type="hidden" name="late" value="{{ late_days }}">
+      {% if g.user.role == 'manager' %}<input name="reason" placeholder="Reason, needed if a frozen seat moves">{% endif %}
+      <button class="btn primary">Push these {{ late.moves|length }} truck{{ 's' if late.moves|length != 1 }} back</button>
+    </form>
+    {% endif %}
+    {% else %}
+    <p class="fine">No truck runs short with that delay. Nothing needs to move.</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% if hit and g.user.role in ('planner', 'manager') %}
+<form method="post" action="{{ url_for('risk_apply', schedule_id=sched.schedule_id) }}" class="row-form keep-row">
+  <input type="hidden" name="part" value="{{ part.part_id }}"><input type="hidden" name="code" value="keep">
+  <input name="reason" placeholder="Why, like: supplier confirmed the truck left on time">
+  <button class="btn">Keep all {{ hit|length }} in place, the part will make it</button>
+</form>
+{% endif %}
+<div class="opt-grid">
+  {% for o in opts %}
+  <div class="opt{{ ' rec' if loop.first }}">
+    <p class="eyebrow">Option {{ loop.index }}{{ ' · AI pick' if loop.first }}</p>
+    <h2>{{ o.title }}</h2>
+    <p>{{ o.detail }}</p>
+    <p class="fine">{{ o.cost }}</p>
+    {% if o.m %}<p class="fine">Late {{ dl(o.m.get('late', 0) - m_now.get('late', 0)) }} · parts at risk {{ dl(o.m.get('risk', 0) - m_now.get('risk', 0)) }} · short {{ dl(o.m.get('red', 0) - m_now.get('red', 0)) }}</p>{% endif %}
+    {% if can_edit or (o.code in ('expedite', 'buffer') and g.user.role in ('planner', 'manager')) %}
+    <form method="post" action="{{ url_for('risk_apply', schedule_id=sched.schedule_id) }}" class="stack sm" style="margin-top:auto">
+      <input type="hidden" name="part" value="{{ part.part_id }}"><input type="hidden" name="code" value="{{ o.code }}">
+      {% if o.code == 'buffer' and g.user.role == 'manager' %}<input name="reason" placeholder="Reason, needed if a frozen seat moves">{% endif %}
+      <button class="btn {{ 'primary' if loop.first }}" {% if o.code == 'buffer' and not o.moves %}disabled{% endif %}>
+        {{ {'buffer': 'Try these swaps', 'expedite': 'Draft the request for a buyer', 'test': 'Generate 3 test drafts'}[o.code] }}</button>
+    </form>
+    {% else %}<p class="fine" style="margin-top:auto">Open a draft to use this.</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<details class="panel" style="margin-top:18px">
+  <summary><b>Trucks that need it ({{ hit|length }})</b></summary>
+  <table class="grid tight"><thead><tr><th>Build day</th><th>Line</th><th>Truck</th><th>Dealer</th><th>Status</th></tr></thead>
+  <tbody>{% for i in hit %}<tr><td>{{ nice(i.day) }} {{ 'ABCDEF'[i.slot-1] }}{% if i.frozen %} 🔒{% endif %}</td><td>{{ i.line_id }}</td><td>SO {{ i.order.order_no }} · {{ world.describe(i.order) }}</td>
+    <td>{{ world.dealers[i.order.dealer_id].name }}</td><td><span class="pill s-{{ i.status }}">{{ 'short' if i.status == 'red' else 'at risk' }}</span></td></tr>{% endfor %}</tbody></table>
+</details>
+{% endblock %}

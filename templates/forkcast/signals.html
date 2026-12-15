@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Forkcast quotes and parts{% endblock %}
+{% block apptitle %}{% include "_forkcast_title.html" %}{% endblock %}
+{% block subnav %}{% include "forkcast/_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>Quotes and parts</h1>
+  <p class="muted">The open quotes behind the forecast, and whether parts can keep up with it.</p></div>
+</section>
+<section class="panel">
+  <h2>Open quotes in Quote Connect <small>{{ quotes|length }} quotes, not orders yet</small></h2>
+  <table class="grid">
+    <thead><tr><th>Quote</th><th>Dealer</th><th>Truck</th><th class="n">Qty</th><th>Options</th><th>Expected order</th><th style="width:170px">Likely</th><th>Note</th></tr></thead>
+    <tbody>{% for q in quotes %}<tr><td class="mono">{{ q.quote_no }}</td><td>{{ q.dealer.split(' (')[0] }}<small class="note muted">{{ q.region }}</small></td>
+      <td><a href="{{ url_for('forkcast_truck', code=q.model_code) }}"><b>{{ q.model_code }}</b></a></td><td class="n">{{ q.qty }}</td>
+      <td>{{ PAINT_NAMES[q.paint] if q.paint != 'STD' else 'Standard' }}{{ ' · cold storage' if q.cold_storage }}</td>
+      <td>{{ nice(q.week_start)[4:] }}</td>
+      <td><div class="cov"><b style="width:{{ (q.probability * 100)|round }}%;background:var(--orange)"></b></div><span class="fine">{{ (q.probability * 100)|round|int }}%</span></td>
+      <td class="fine">{{ q.note }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="fine">Forkcast counts each quote as quantity times how likely it is. Dealers opt in, and only TMHNA sees the pooled numbers.</p>
+</section>
+<section class="panel">
+  <h2>Will parts cover the forecast? <small>next 6 weeks</small></h2>
+  <table class="grid">
+    <thead><tr><th>Part</th><th>Supplier</th><th>Used in</th><th class="n">On hand</th><th class="n">Inbound</th><th class="n">Need / week</th><th style="width:220px">Weeks of cover vs lead time</th><th>Status</th></tr></thead>
+    <tbody>{% for r in parts %}<tr><td><b>{{ r.part.name }}</b><small class="note muted mono">{{ r.part.part_id }}</small></td>
+      <td>{{ r.supplier if r.supplier else r.part.supplier }}</td><td class="mono fine">{{ r.trucks }}</td>
+      <td class="n">{{ r.part.on_hand }}</td><td class="n">{{ r.inbound }}</td>
+      <td class="n"><b>{{ '%.1f' % r.need_fork }}</b><small class="note muted">dealer {{ '%.1f' % r.need_dealer }}</small></td>
+      <td><div class="cov"><b class="{{ 'risk' if r.status == 'Risk' }}" style="width:{{ r.bar|round(1) }}%"></b><u style="left:{{ r.tick|round(1) }}%"></u></div>
+        <span class="fine">{{ '%.1f' % r.cover }} wks cover · {{ '%.1f' % r.lead }} wks lead</span></td>
+      <td><span class="pill {{ 'pt-short' if r.status == 'Risk' else 'pt-risk' if r.status == 'Watch' else 'pt-ok' }}">{{ r.status }}</span></td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="fine">The black tick is the supplier lead time. A bar that ends before it runs out before a new order can arrive.</p>
+</section>
+{% endblock %}

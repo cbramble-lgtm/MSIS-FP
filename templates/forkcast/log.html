@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Forkcast decision log{% endblock %}
+{% block apptitle %}{% include "_forkcast_title.html" %}{% endblock %}
+{% block subnav %}{% include "forkcast/_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>Decision log</h1>
+  <p class="muted">Every plan change, who made it, and what was sent.</p></div>
+</section>
+<div class="two-col">
+  <section class="panel">
+    <h2>Decisions</h2>
+    {% if rows %}<ul class="activity">{% for a in rows %}<li><span class="avatar xs r-{{ a.role }}">{{ (a.username or 's')[0]|upper }}</span>
+      <span><b>{{ a.detail }}</b><small>{{ a.username }} · {{ a.role.replace('_', ' ') }} · {{ a.ts }}</small></span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No decisions yet. The plan is still the SAP forecast for every truck.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Sent to SAP <small>simulated</small></h2>
+    {% if events %}<ul class="events">{% for e in events %}<li><span class="mono">{{ e.ts[5:16] }}</span> {{ e.summary }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">Nothing sent yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

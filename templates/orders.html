@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Orders to plan{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block mainclass %}page wide{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>Orders to plan</h1>
+  <p class="muted">Booked orders get seats first. Forkcast's plan holds seats for what is not booked yet.</p></div>
+</section>
+<section class="panel">
+  <h2>Booked, no seat yet <small>{{ unscheduled|length + later|length }} orders</small></h2>
+  <table class="grid">
+    <thead><tr><th>Order</th><th>Truck</th><th>Options</th><th>Dealer</th><th>Due</th><th></th></tr></thead>
+    <tbody>
+    {% for o in unscheduled + later %}<tr><td><a href="{{ url_for('order', order_id=o.order_id, schedule=sched.schedule_id) }}"><b>SO {{ o.order_no }}</b></a></td>
+      <td><b>{{ o.model_code }}</b> {{ world.models[o.model_code].name.split(' ', 1)[1] }}</td>
+      <td>{{ PAINT_NAMES[o.paint] if o.paint != 'STD' else 'Standard paint' }}{{ ' · cold storage' if o.cold_storage }}</td>
+      <td>{{ world.dealers[o.dealer_id].name.split(' (')[0] }}</td>
+      <td>{{ nice(o.due_date) }}</td>
+      <td class="n">{% if o in unscheduled %}{% if can_edit %}<a class="btn sm" href="{{ url_for('place_order', schedule_id=sched.schedule_id, order_id=o.order_id) }}">Find a seat</a>{% else %}<span class="pill pt-risk">no room</span>{% endif %}{% else %}<span class="fine">seated when it enters the plan</span>{% endif %}</td></tr>{% endfor %}
+    {% if not unscheduled and not later %}<tr><td colspan="6" class="muted">Every booked order has a seat.</td></tr>{% endif %}
+    </tbody>
+  </table>
+</section>
+<section class="panel">
+  <h2>Forkcast plan, not booked yet <small>trucks per week</small></h2>
+  <table class="grid plan-grid">
+    <thead><tr><th>Week of</th>{% for m in world.models %}<th class="n">{{ m }}<small class="src {{ sources.get(m, 'none') }}">{{ {'forkcast': 'Forkcast', 'dealer': 'Dealer'}.get(sources.get(m), 'Not reviewed') }}</small></th>{% endfor %}<th class="n">Total</th><th>Open quotes</th></tr></thead>
+    <tbody>{% for w in weeks[1:] %}
+      <tr class="{{ 'outlook-row' if not w.in_plan }}"><td>{{ nice(w.week)[4:] }}{% if not w.in_plan %} <small>outlook</small>{% endif %}</td>
+        {% for r in w.rows %}<td class="n">{% if r.expected %}<b>{{ r.expected }}</b>{% else %}<span class="muted">·</span>{% endif %}</td>{% endfor %}
+        <td class="n"><b>{{ w.expected }}</b></td>
+        <td class="fine">{% for q in w.quotes %}{{ q.dealer.split(' (')[0] }} {{ q.qty }}× {{ q.model_code }}{{ '; ' if not loop.last }}{% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <p class="fine">Plan minus booked orders due that week. Column labels show which forecast the demand planner chose. <a href="{{ url_for('forkcast') }}">Open Forkcast</a></p>
+</section>
+{% endblock %}

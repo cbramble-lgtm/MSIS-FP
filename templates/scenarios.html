@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Scenarios{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Optimize schedule</h1>
+  <p class="muted">The AI makes three versions and keeps the frozen days as they are. Add a what-if if you want one.</p>
+  {% if g.user.role in ('planner','manager') %}
+  <form method="post" class="scenario-form">
+    <fieldset>
+      <legend>Part shortage</legend>
+      <label>Part
+        <select name="shortage_part"><option value="">No shortage</option>
+          {% for p in world.parts.values() %}<option value="{{ p.part_id }}" >{{ p.name }} ({{ world.suppliers[p.supplier_id].name }})</option>{% endfor %}
+        </select></label>
+      <label>Supplier shipments arrive late by
+        <select name="delay_days"><option value="0" selected>Pick days</option>{% for n in [3, 5, 7, 10] %}<option value="{{ n }}">{{ n }} days</option>{% endfor %}</select></label>
+    </fieldset>
+    <fieldset>
+      <legend>Rush order</legend>
+      <label>Model
+        <select name="rush_model"><option value="">No rush order</option>
+          {% for m in world.models.values() %}<option value="{{ m.model_code }}">{{ m.name }}</option>{% endfor %}</select></label>
+      <label>Dealer
+        <select name="rush_dealer"><option value="">Pick a dealer</option>{% for dlr in world.dealers.values() %}<option value="{{ dlr.dealer_id }}">{{ dlr.name }}</option>{% endfor %}</select></label>
+      <label>Needed by<input type="date" name="rush_due" value=""></label>
+      <label>Paint<select name="rush_paint"><option value="">Pick paint</option>{% for k, v in PAINT_NAMES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="rush_cs" value="1"> Cold storage package</label>
+    </fieldset>
+    <button class="btn primary big">Make 3 drafts</button>
+  </form>
+  {% else %}
+  <p class="banner">Your role can view scenarios but not generate them.</p>
+  {% endif %}
+</section>
+{% if groups %}
+<section class="panel">
+  <h2>Recent runs</h2>
+  <ul class="mini">{% for gr in groups %}<li><a href="{{ url_for('compare', group=gr.scenario_group) }}">{{ gr.t }}</a> · {{ gr.n }} versions</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

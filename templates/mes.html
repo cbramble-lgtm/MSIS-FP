@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Line screen{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div><h1>{{ world.lines[line_id].name }} · {{ nice(day) }}</h1>
+  <p class="muted">Line screen (AS/400 MES, simulated)</p></div>
+</section>
+<nav class="seg-tabs">
+  {% for l in world.lines %}<a class="{{ 'on' if l == line_id }}" href="{{ url_for('mes', line=l, day=day) }}">{{ l }}</a>{% endfor %}
+</nav>
+<nav class="seg-tabs">
+  {% for dd in days %}<a class="{{ 'on' if dd == day }}" href="{{ url_for('mes', line=line_id, day=dd) }}">{{ nice(dd) }}</a>{% endfor %}
+</nav>
+<section class="mes">
+  {% for r in rows %}
+  <div class="mes-row {{ r.status }}">
+    <span class="mes-slot">{{ 'ABCDEF'[r.slot-1] }}</span>
+    <span class="mes-main"><b>SO {{ r.order_no }}</b> {{ world.models[r.model_code].name }}
+      <small>{{ PAINT_NAMES[r.paint] }} paint{{ ' · cold storage' if r.cold_storage }}</small>
+      {% for w in warnings.get(r.msg_id, []) %}<em class="mes-warn">⚠ {{ w.code }}: {{ w.title }}</em>{% endfor %}
+    </span>
+    {% if r.status == 'confirmed' %}<span class="mes-ok">YES GO ✓</span>
+    {% elif g.user.role in ('line_lead','manager') %}
+      <form method="post" action="{{ url_for('yes_go', msg_id=r.msg_id) }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn yes">Yes Go</button></form>
+    {% else %}<span class="mes-wait">waiting</span>{% endif %}
+  </div>
+  {% else %}
+  <p class="muted">Nothing released for this line and day.</p>
+  {% endfor %}
+</section>
+{% endblock %}

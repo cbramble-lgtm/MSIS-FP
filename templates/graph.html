@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Knowledge graph{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block mainclass %}page wide{% endblock %}
+{% block content %}
+<section class="page-head"><div><h1>Knowledge graph</h1>
+  <p class="muted">Models, parts, stations and past build issues, linked</p></div></section>
+<nav class="seg-tabs">{% for m in world.models.values() %}<a class="{{ 'on' if m.model_code == model_code }}" href="{{ url_for('graph', model=m.model_code) }}">{{ m.name }}</a>{% endfor %}</nav>
+<section class="panel">{% include "_graph.html" %}</section>
+<div class="two-col">
+  <section class="panel">
+    <h2>Sequencing rules</h2>
+    <table class="grid tight">
+      <thead><tr><th>Rule</th><th>Source in the graph</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>No hard builds back to back</td><td>Models with any station over takt: {% for m in world.models.values() if m.hard %}<b>{{ m.name }}</b>{{ ', ' if not loop.last }}{% endfor %}</td><td>Rule flag, manager override with reason</td></tr>
+        <tr><td>No station past takt</td><td>Station minutes per model and option, checked for each pair of trucks</td><td>Rule flag, manager override with reason</td></tr>
+        <tr><td>Fewer changeovers</td><td>Paint options</td><td>Solver groups colors</td></tr>
+        {% for i in world.issues %}
+        <tr><td>{{ i.code }}</td><td>{% if i.prev_model %}{{ world.models[i.prev_model].name }} then {% endif %}{{ world.models[i.model_code].name }}{% if i.option_code %} with {{ world.options[i.option_code].name | lower }}{% endif %}</td>
+          <td>{% if i.prev_model %}Rule flag on that sequence{% else %}Build error warning on the seat and line screen{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Past build issues</h2>
+    <ul class="flags">{% for i in world.issues %}<li class="fl-warn"><b>{{ i.code }} · {{ i.title }}</b><span>{{ i.detail }}</span><small>{{ world.station_names[i.station_id] }} · {{ i.occurred }}</small></li>{% endfor %}</ul>
+    <p class="fine">Synthetic examples. The real source would be quality records and AS/400 build history.</p>
+  </section>
+</div>
+{% endblock %}

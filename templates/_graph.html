@@ -1,0 +1,20 @@
+<div class="graph-scroll">
+<svg class="kg" viewBox="0 0 {{ graph.width }} {{ graph.height }}" width="{{ graph.width }}" height="{{ graph.height }}" role="img" aria-label="Knowledge graph">
+  {% for e in graph.edges %}
+    {% set mx = (e.x1 + e.x2) / 2 %}
+    <path class="edge e-{{ e.kind }}" d="M{{ e.x1 }},{{ e.y1 }} C{{ mx }},{{ e.y1 }} {{ mx }},{{ e.y2 }} {{ e.x2 }},{{ e.y2 }}"/>
+  {% endfor %}
+  {% for n in graph.nodes %}
+    <g class="node n-{{ n.type }}{{ ' st-' ~ n.status if n.status }}" transform="translate({{ n.x }},{{ n.y }})">
+      <rect width="{{ graph.node_w }}" height="{{ graph.node_h }}"/>
+      <text x="10" y="15" class="nl">{{ n.label }}</text>
+      <text x="10" y="29" class="ns">{{ n.sub }}</text>
+    </g>
+  {% endfor %}
+</svg>
+</div>
+<div class="legend kg-legend">
+  <span><i class="lg n-order"></i>Order</span><span><i class="lg n-model"></i>Model</span><span><i class="lg n-part"></i>Part</span>
+  <span><i class="lg n-station"></i>Station</span><span><i class="lg n-supplier"></i>Supplier</span><span><i class="lg n-issue"></i>Past issue</span>
+  <span><i class="lg n-over"></i>Over takt / short</span>
+</div>

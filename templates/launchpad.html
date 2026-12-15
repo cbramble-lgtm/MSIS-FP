@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Home{% endblock %}
+{% macro tile(t, access_label=None) %}
+  {% set title, sub, endpoint, logo, size, kpi, unit = t %}
+  <a class="ftile {{ size }} t-{{ logo }}" href="{{ url_for(endpoint) }}">
+    <span class="ft-head"><b>{{ title }}</b><small>{{ sub }}</small>
+      {% if access_label %}<span class="ft-access">Your access: {{ access_label }}</span>{% endif %}</span>
+    {% if size == 'wide' %}
+      {% if logo == 'logo_forkcast' %}
+      <svg class="ft-art" viewBox="0 0 160 70" aria-hidden="true"><path d="M0 52 L22 48 L44 54 L66 40 L88 44 L110 26 L132 30 L160 10" fill="none" stroke="#f36c24" stroke-width="3" stroke-linecap="round"/><path d="M0 56 L40 55 L80 53 L120 52 L160 50" fill="none" stroke="#a7a9ac" stroke-width="2" stroke-dasharray="5 4"/></svg>
+      {% else %}
+      <svg class="ft-art" viewBox="0 0 160 70" aria-hidden="true">{% for r in range(3) %}{% for c in range(7) %}<rect x="{{ 6 + c * 22 }}" y="{{ 4 + r * 22 }}" width="16" height="16" rx="4" fill="{{ '#f36c24' if (r * 7 + c) in (2, 8, 9, 17) else '#3a3a3a' }}"/>{% endfor %}{% endfor %}</svg>
+      {% endif %}
+    {% endif %}
+    <span class="ft-foot">
+      <span class="ft-logo">{{ icon(logo, 26) }}</span>
+      {% if kpi and counts.get(kpi) is not none %}<span class="ft-kpi"><b>{{ counts[kpi] }}</b>{% if unit %}<small>{{ unit }}</small>{% endif %}</span>{% endif %}
+    </span>
+  </a>
+{% endmacro %}
+{% block content %}
+<div class="wz">
+<section class="home-hero">
+  <div>
+    <div class="eyebrow">Columbus Operations</div>
+    <h1>Good morning, {{ g.user.full_name.split()[0] }}</h1>
+    <p>{{ g.user.title }} · Columbus Plant 1 · {{ nice(today) }}</p>
+  </div>
+  <div class="hero-status">
+    <span><i class="ok"></i>SAP ECC</span><span><i class="ok"></i>AS/400 MES</span><span><i class="ok"></i>Integration Suite</span>
+  </div>
+</section>
+
+<section class="wz-sec">
+  <h2 class="wz-title">Planning apps</h2>
+  <div class="wz-apps">{% for t in apps %}{{ tile(t, access.get(t[2])) }}{% endfor %}</div>
+</section>
+
+<section class="wz-sec">
+  <h2 class="wz-title">Today at the plant</h2>
+  <div class="snap">
+    <div class="snap-card"><small>Building today</small><b>{{ snap.today }}</b><span>trucks on 2 lines</span></div>
+    <div class="snap-card"><small>Frozen this week</small><b>{{ snap.week }}</b><span>7 day freeze</span></div>
+    <div class="snap-card"><small>On time</small><b>{{ snap.on_time }}%</b><span>released v{{ snap.released.schedule_id }}</span></div>
+    <div class="snap-card {{ 'hot' if snap.risk }}"><small>Parts to watch</small><b>{{ snap.risk }}</b><span>at risk or short</span></div>
+    <div class="snap-card"><small>Demand, 15 weeks</small><b>{{ snap.fork }}</b><span>{{ snap.decided }}/{{ snap.trucks }} trucks decided</span></div>
+  </div>
+</section>
+
+<section class="wz-sec wz-two">
+  <div>
+    <h2 class="wz-title">Waiting on you</h2>
+    <div class="home-panel">
+      {% if tasks %}<ul class="tasks">{% for t in tasks[:4] %}<li><a href="{{ t.url }}"><b>{{ t.title }}</b><small>{{ t.sub }}</small></a></li>{% endfor %}</ul>
+      {% else %}<p class="muted">Nothing waiting on you.</p>{% endif %}
+    </div>
+  </div>
+  <div>
+    <h2 class="wz-title">Recent activity</h2>
+    <div class="home-panel">
+      <ul class="activity">{% for a in activity[:4] %}
+        <li><span class="avatar xs r-{{ a.role }}">{{ (a.username or 's')[0]|upper }}</span>
+          <span><b>{{ a.detail }}</b><small>{{ a.username }} · {{ a.ts[5:16] }}</small></span></li>
+      {% else %}<li class="muted">No activity yet.</li>{% endfor %}</ul>
+    </div>
+  </div>
+</section>
+
+<section class="wz-sec">
+  <h2 class="wz-title">Tools</h2>
+  <div class="wz-tools">{% for t in tools if t[0] != 'My Inbox' %}{{ tile(t) }}{% endfor %}</div>
+</section>
+</div>
+{% endblock %}

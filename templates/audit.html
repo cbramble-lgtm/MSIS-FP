@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block apptitle %}{% include "_prodtogo_title.html" %}{% endblock %}
+{% block subnav %}{% include "_prodtogo_nav.html" %}{% endblock %}
+{% block content %}
+<section class="panel">
+  <p class="eyebrow">Detective control</p>
+  <h1>Audit log</h1>
+  <p class="muted">Every action by a person or the AI is written here. In production this goes to SAP Audit Log service and the security monitoring tools.</p>
+  <table class="grid tight">
+    <thead><tr><th>Time</th><th>User</th><th>Role</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td class="mono">{{ r.ts }}</td><td>{{ r.username }}</td><td>{{ r.role }}</td>
+        <td><span class="pill act">{{ r.action }}</span></td><td class="mono">{{ r.target }}</td><td>{{ r.detail }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
