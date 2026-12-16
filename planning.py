@@ -56,7 +56,7 @@ def describe_params(params):
 
 # ---------------------------------------------------------------- create drafts
 
-def create_scenarios(conn, user, shortage=None, rush=None, objectives=("on_time", "smooth", "least_ot")):
+def create_scenarios(conn, user, shortage=None, rush=None, objectives=("repair", "on_time", "smooth")):
     """Build two or three draft versions from the released schedule and mark the best one."""
     if user["role"] not in ("planner", "manager"):
         raise Blocked("Only planners and managers can generate schedules.")
@@ -81,7 +81,22 @@ def create_scenarios(conn, user, shortage=None, rush=None, objectives=("on_time"
 
     made = []
     for obj in objectives:
-        seats = scheduler.generate(world, obj, frozen)
+        if obj == "repair":
+            # keep today's plan and only fix what is flagged: booked trucks stay in their seats unless a swap
+            # clears a flag (part lands too late or the day before, late truck, sequencing rule)
+            keep = {k for k, v in frozen.items() if v and v.get("order_id") and not clock.is_frozen(k[1])}
+            seats = scheduler.generate(world, "balanced", frozen, locked=keep)
+            carried = {(o["order_id"], o["rule_code"]) for o in base_overrides if o["order_id"] in frozen_orders}
+            frozen_keys = {k for k in scheduler.seat_keys(world) if clock.is_frozen(k[1])}
+            seats, _ = scheduler.improve(world, seats, frozen_keys, carried)
+            # a truck that would still build without its part (red) is never left in a draft: when keeping
+            # today's order cannot clear it, rebuild the open weeks around the part and repair again
+            res = scheduler.evaluate(world, seats, carried)[0]
+            if any(info["status"] == "red" and k not in frozen_keys for k, info in res.items()):
+                seats = scheduler.generate(world, "balanced", frozen)
+                seats, _ = scheduler.improve(world, seats, frozen_keys, carried)
+        else:
+            seats = scheduler.generate(world, obj, frozen)
         label = scheduler.OBJECTIVES[obj]["label"]
         cur = conn.execute("INSERT INTO schedules (name, objective, status, scenario_group, params, base_id, created_by, "
                            "created_at) VALUES (?,?,?,?,?,?,?,?)",

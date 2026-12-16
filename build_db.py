@@ -64,7 +64,7 @@ PARTS = [("P-MST3", "3-stage mast assembly", "S1", 40), ("P-MST8", "Heavy mast a
          ("P-B36", "36V battery pack (stand-up)", "S3", 8), ("P-DMT", "AC drive motor", "S2", 60),
          ("P-CW", "Counterweight casting", "S6", 70), ("P-BLU", "Custom blue paint kit", "S4", 4),
          ("P-CSH", "Cold storage harness and heaters", "S5", 3), ("P-CTL", "Motor controller", "S7", 70)]
-LEAD_DAYS = {"P-B48": 42, "P-B36": 42, "P-CW": 21, "P-MST3": 28, "P-MST8": 28, "P-RMST": 28, "P-DMT": 35,
+LEAD_DAYS = {"P-B48": 42, "P-B36": 42, "P-CW": 21, "P-MST3": 28, "P-MST8": 1.4, "P-RMST": 28, "P-DMT": 35,
              "P-CTL": 21, "P-LPG": 35, "P-DSL": 35, "P-BLU": 4.0, "P-CSH": 21}
 BOM = [("8FGCU25", "P-MST3"), ("8FGCU25", "P-LPG"), ("8FGCU25", "P-CW"),
        ("8FGU25", "P-MST3"), ("8FGU25", "P-LPG"), ("8FGU25", "P-CW"),
@@ -80,7 +80,7 @@ BOM = [("8FGCU25", "P-MST3"), ("8FGCU25", "P-LPG"), ("8FGCU25", "P-CW"),
 SHIPMENTS = [("P-B48", 18, "2026-12-15", "ASN-77120"), ("P-B48", 24, "2026-12-21", "ASN-77188"),
              ("P-B48", 30, "2026-12-29", "ASN-77231"), ("P-B48", 30, "2027-01-05", "ASN-77290"),
              ("P-MST3", 40, "2026-12-18", "ASN-55301"), ("P-MST3", 40, "2026-12-30", "ASN-55340"),
-             ("P-MST8", 8, "2026-12-16", "ASN-55305"), ("P-MST8", 8, "2026-12-28", "ASN-55352"),
+             ("P-MST8", 8, "2026-12-16", "ASN-55305"), ("P-MST8", 8, "2026-12-28", "ASN-55352"), ("P-MST8", 12, "2027-01-08", "ASN-55418"),
              ("P-RMST", 8, "2026-12-16", "ASN-55307"), ("P-RMST", 10, "2026-12-28", "ASN-55355"),
              ("P-LPG", 30, "2026-12-21", "ASN-61410"), ("P-LPG", 30, "2027-01-04", "ASN-61466"),
              ("P-DSL", 8, "2026-12-17", "ASN-61412"), ("P-DSL", 8, "2026-12-29", "ASN-61470"),
@@ -94,7 +94,7 @@ SHIPMENTS = [("P-B48", 18, "2026-12-15", "ASN-77120"), ("P-B48", 24, "2026-12-21
              ("P-CTL", 60, "2027-01-11", "ASN-82077"), ("P-CTL", 60, "2027-01-25", "ASN-82130"),
              ("P-CTL", 40, "2027-02-08", "ASN-82190")]
 # December is fully booked and January mostly, so stock and shipments are sized for that volume.
-STOCK_SCALE = {"P-MST3": 2.6, "P-B48": 1.18, "P-DMT": 2.0, "P-CW": 2.0, "P-CTL": 1.08, "P-LPG": 1.35, "P-MST8": 2.1,
+STOCK_SCALE = {"P-MST3": 2.6, "P-B48": 1.18, "P-DMT": 2.0, "P-CW": 2.0, "P-CTL": 1.08, "P-LPG": 1.35, "P-MST8": 1.4,
                "P-DSL": 1.5, "P-BLU": 4.0, "P-CSH": 3.5, "P-B36": 2.0}
 # name, region, brand, national account, owned by TMHNA (TMHNA staff told us about 40% of dealers are company owned)
 DEALERS = [("Hoosier Lift Trucks", "Midwest", "Toyota", 0, 1), ("Great Lakes Handling", "Midwest", "Toyota", 0, 1),
@@ -286,7 +286,7 @@ def build(db_path=None, password=None):
     integrations.release_messages(conn, sid, seats, world, when="2026-12-11 09:15:00")
     # After the release, two suppliers pushed their ship dates back (ASN updates). The parts still land,
     # but only the day before the build, so those runs of trucks turn yellow in January.
-    for asn, new_date in (("ASN-61466", "2027-01-11"), ("ASN-82077", "2027-01-12")):
+    for asn, new_date in (("ASN-55418", "2027-01-12"), ("ASN-77231", "2027-01-04")):
         old_date = conn.execute("SELECT arrival_date FROM shipments WHERE asn = ?", (asn,)).fetchone()[0]
         conn.execute("UPDATE shipments SET arrival_date = ? WHERE asn = ?", (new_date, asn))
         db.integration_event(conn, "SAP MM (released API)", "in",

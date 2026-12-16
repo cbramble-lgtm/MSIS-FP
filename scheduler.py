@@ -22,6 +22,8 @@ OBJECTIVES = {
                "ot": 2.0, "chg": 25, "issue": 40, "mix": 10, "hard_cap": 2},
     "least_ot": {"label": "Least overtime", "late": 20, "slack": 0.5, "risk": 8, "hard": 40,
                  "ot": 8.0, "chg": 1, "issue": 25, "mix": 2, "hard_cap": 2},
+    "repair": {"label": "Fix the flags, keep the plan", "late": 40, "slack": 0.7, "risk": 8, "hard": 30,
+               "ot": 1.5, "chg": 8, "issue": 25, "mix": 5},
     "balanced": {"label": "Balanced", "late": 40, "slack": 0.7, "risk": 8, "hard": 30,
                  "ot": 1.5, "chg": 8, "issue": 25, "mix": 5},
 }
@@ -442,6 +444,9 @@ def generate(world, objective, frozen_seats=None, sequence=True, settings=None, 
                 new = sequence_day(world, w, line_id, [seats.get(k) for k in keys_day])
                 for k, seat in zip(keys_day, new):
                     seats[k] = seat
+    if frozen_seats:
+        # repair pass: clear the yellow and rule flags the greedy pass left behind
+        seats, _ = improve(world, seats, {k for k in keys if fixed(k)}, budget=2.0)
     return seats
 
 
@@ -585,9 +590,10 @@ def evaluate(world, seats, overrides=()):
                    if o["order_id"] not in placed and d(o["due_date"]) <= last_day]
     m["unscheduled"] = len(unscheduled)
     m["seats"] = len(result)
+    m["flagged"] = sum(1 for i in result.values() if i["status"] in ("yellow", "red"))
     m["on_time_pct"] = round(100 * m["on_time"] / m["scheduled"]) if m["scheduled"] else 0
     m["score"] = round(m["late"] * 10 + m["unscheduled"] * 12 + m["rule_flags"] * 6 +
-                       m["changeovers"] * 1.5 + m["overtime"] / 5 + m["risk"] * 2 + m["red"] * 25, 1)
+                       m["changeovers"] * 1.5 + m["overtime"] / 5 + m["risk"] * 8 + m["red"] * 25, 1)
     return result, dict(m), unscheduled
 
 
@@ -661,8 +667,79 @@ def swap_suggestions(world, seats, key, overrides=(), limit=3):
 FIXABLE = ("PART_RISK", "LATE", "HARD_B2B", "TAKT", "ISSUE")
 
 
+def _open_flags(info):
+    return [f for f in info["flags"] if f["code"] in FIXABLE + ("PART_SHORT",) and not f.get("overridden")]
+
+
+def improve(world, seats, fixed, overrides=(), max_moves=40, window=10, budget=4.0):
+    """Repair pass the solver runs after building a draft, and that Re-solve runs after a hand change.
+    It walks the flagged trucks (yellow, red, rule flags) and makes the swap on the same line that clears the
+    most trouble: a part at risk moves to a seat after the part lands (or trades with a truck that does not
+    need it), a late truck trades with an earlier truck that has slack, a sequencing flag trades with a
+    neighbor. Seats in `fixed` (freeze, hand placed) never move. Returns the list of swaps made."""
+    seats = dict(seats)
+    res, m, _ = evaluate(world, seats, overrides)
+    score = _trouble(m)
+    days = world.days
+    moves = []
+    tried = set()
+    import time
+    stop = time.monotonic() + budget   # keep Optimize and Re-solve quick enough for a live demo
+    while len(moves) < max_moves and time.monotonic() < stop:
+        flagged = [k for k in seat_keys(world) if k not in fixed and res[k]["order"] and _open_flags(res[k])
+                   and k not in tried]
+        if not flagged:
+            break
+        k = flagged[0]
+        info = res[k]
+        codes = {f["code"] for f in _open_flags(info)}
+        order = info["order"]
+        i = days.index(k[1])
+        risky = {p["part_id"] for p in info["parts"] if p["status"] != "ok"}
+        cands = []
+        for other in seat_keys(world):
+            if other[0] != k[0] or other == k or other in fixed:
+                continue
+            j = days.index(other[1])
+            mate = seats.get(other)
+            mate_order = world.orders.get(mate["order_id"]) if mate and mate.get("order_id") else None
+            if codes & {"PART_RISK", "PART_SHORT"} and not codes & {"LATE"}:
+                if j <= i or j > i + window:
+                    continue
+                if mate_order and risky & set(world.truck_parts(mate_order)):
+                    continue
+                # a hold or open seat later is fine as long as the truck is not made late
+                if d(other[1]) > d(order["due_date"]):
+                    continue
+            elif "LATE" in codes:
+                if j >= i:
+                    continue
+                if mate_order and d(mate_order["due_date"]) < d(k[1]):
+                    continue
+            else:
+                if abs(j - i) > 3:
+                    continue
+            cands.append((abs(j - i), other))
+        best = None
+        for _, other in sorted(cands)[:60]:
+            trial = swap(seats, k, other)
+            r2, m2, _ = evaluate(world, trial, overrides)
+            sc = _trouble(m2)
+            if sc < score and (best is None or sc < best[0]):
+                best = (sc, other, trial, r2)
+                if not _open_flags(r2[other]) and not _open_flags(r2[k]):
+                    break
+        if best is None:
+            tried.add(k)
+            continue
+        score, other, seats, res = best
+        moves.append((k, other))
+        tried.clear()   # the swap changed the picture, so earlier dead ends may work now
+    return seats, moves
+
+
 def _trouble(m):
-    return m.get("red", 0) * 25 + m.get("late", 0) * 10 + m.get("rule_flags", 0) * 6 + m.get("risk", 0) * 3
+    return m.get("red", 0) * 25 + m.get("late", 0) * 10 + m.get("rule_flags", 0) * 6 + m.get("risk", 0) * 8
 
 
 def fix_suggestion(world, seats, key, overrides=(), window=7, exclude=()):
@@ -763,7 +840,7 @@ def resequence(world, seats, overrides=(), max_moves=40):
 def hold_open(world, seats, overrides=()):
     """Option C: move each short truck to the first open or forecast seat after its parts land,
     and leave its old seat empty. Costs output in the freeze week but moves nobody else."""
-    result, _, _ = evaluate(world, seats, overrides)
+    result, m, _ = evaluate(world, seats, overrides)
     moves = []
     for key in sorted(k for k, i in result.items() if i["status"] == "red"):
         info = result[key]
@@ -776,9 +853,13 @@ def hold_open(world, seats, overrides=()):
                 continue
             target = seats.get(k)
             if not target or target.get("forecast"):
-                seats = dict(seats)
-                seats[k] = seats[key]
-                seats[key] = None
+                trial = dict(seats)
+                trial[k] = trial[key]
+                trial[key] = None
+                _, m2, _ = evaluate(world, trial, overrides)
+                if m2["red"] >= m["red"]:   # the late seat would only push the shortage onto another truck
+                    continue
+                seats, m = trial, m2
                 moves.append((key, k))
                 break
     return seats, moves

@@ -13,6 +13,7 @@
   <div class="ccard base">
     <p class="eyebrow">Released today</p><h3>Current plan</h3>
     <dl class="cm">
+      <dt>Yellow or red seats</dt><dd><b>{{ base_m.get('flagged', 0) }}</b></dd>
       <dt>On time</dt><dd>{{ base_m.get('on_time_pct', 0) }}%</dd>
       <dt>Late trucks</dt><dd>{{ base_m.get('late', 0) }}</dd>
       <dt>Not seated</dt><dd>{{ base_m.get('unscheduled', 0) }}</dd>
@@ -30,6 +31,7 @@
     {% if c.sched.recommended %}<span class="rec-flag">AI recommended</span>{% endif %}
     <p class="eyebrow">v{{ c.sched.schedule_id }} · {{ c.sched.status }}</p><h3>{{ OBJECTIVES[c.sched.objective].label }}</h3>
     <dl class="cm">
+      <dt>Yellow or red seats</dt><dd><b class="{{ 'good' if m.get('flagged', 0) < (base_m or {}).get('flagged', 0) }}">{{ m.get('flagged', 0) }}</b></dd>
       <dt>On time</dt><dd>{{ m.get('on_time_pct', 0) }}%</dd>
       <dt>Late trucks</dt><dd>{{ m.get('late', 0) }}</dd>
       <dt>Not seated</dt><dd>{{ m.get('unscheduled', 0) }}</dd>
@@ -46,7 +48,7 @@
 </div>
 <section class="panel">
   <h2>Why the AI recommends {{ OBJECTIVES[rec.sched.objective].label | lower }}</h2>
-  <p>It has the lowest combined score: {{ rec.m.get('late', 0) }} late trucks, {{ rec.m.get('rule_flags', 0) }} open rule flags,
+  <p>It has the lowest combined score: {{ rec.m.get('flagged', 0) }} yellow or red seats (today {{ (base_m or {}).get('flagged', 0) }}), {{ rec.m.get('late', 0) }} late trucks, {{ rec.m.get('rule_flags', 0) }} open rule flags,
     {{ rec.m.get('red', 0) }} short seats, {{ rec.m.get('changeovers', 0) }} paint changeovers and {{ rec.m.get('overtime', 0) }} overtime minutes.
     {% if rec.m.get('red') %}Short seats are on frozen days, so a manager has to fix those.{% endif %}
   </p>

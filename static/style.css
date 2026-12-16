@@ -1110,3 +1110,4 @@ main.auth > .toast { position: fixed; top: 34px; right: 24px; z-index: 20; width
 .mchip:hover { outline: 1px solid #000; }
 svg.fc-chart .z-month { fill: rgba(243,108,36,.08); stroke: rgba(243,108,36,.35); stroke-dasharray: 3 3; }
 @media (max-width: 900px) { .month-tabs { grid-template-columns: 1fr; } }
+.cm dd b.good { color: var(--green); }

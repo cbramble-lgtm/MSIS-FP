@@ -321,8 +321,8 @@ RESOLVE = "AI re-solve from here"
 
 
 def resolve_from_here(conn, user, sched, world, seats):
-    """After a hand change, let the AI reseat only the trucks after it. Seats a person placed stay locked,
-    everything before the change and inside the freeze stays as it is. The result is staged as swaps
+    """After a hand change, the solver's repair pass cleans up the plan outside the freeze: it clears yellow,
+    red and rule flags with the fewest swaps. Seats a person placed stay locked. The result is staged as swaps
     tagged RESOLVE, so the planner can save it or undo just this step."""
     if not can_edit(user, sched):
         raise Blocked("Open an edit copy first.")
@@ -343,26 +343,18 @@ def resolve_from_here(conn, user, sched, world, seats):
     start = max(min(dates), clock.freeze_end().isoformat())
     now, _ = with_pending(conn, world, sid_, seats)
     keys = scheduler.seat_keys(world)
-    locked |= {k for k in keys if k[1] < start}
+    # the whole plan outside the freeze is fair game, so every yellow it can fix gets fixed; what the person
+    # placed by hand stays locked
+    start = clock.freeze_end().isoformat()
     overrides = scheduler.load_overrides(conn, sid_)
-    cur, n = dict(now), 0
-    # clean up after the change: fix each flagged truck behind it with the smallest swap that helps,
-    # never touching the seats the person placed
-    for _ in range(12):
-        res, _, _ = scheduler.evaluate(world, cur, overrides)
-        todo = [k for k in keys if k not in locked and not clock.is_frozen(k[1]) and res[k]["order"]
-                and any(f["code"] in scheduler.FIXABLE and not f.get("overridden") for f in res[k]["flags"])]
-        progress = False
-        for k in todo:
-            fx = scheduler.fix_suggestion(world, cur, k, overrides, exclude=locked)
-            if fx:
-                stage(conn, user, sched, world, seats, "swap", k, fx["to"], RESOLVE)
-                cur = scheduler.swap(cur, k, fx["to"])
-                n += 1
-                progress = True
-                break
-        if not progress:
-            break
+    # clean up after the change with the solver's repair pass: it clears the yellow and rule flags behind the
+    # change with the fewest swaps, and never touches the seats the person placed
+    fixed = locked | {k for k in keys if clock.is_frozen(k[1])}
+    cur, swaps = scheduler.improve(world, now, fixed, overrides)
+    n = 0
+    for a_, b_ in swaps:
+        stage(conn, user, sched, world, seats, "swap", a_, b_, RESOLVE)
+        n += 1
     moved = sum(1 for k in keys if (cur.get(k) or {}).get("order_id") and cur.get(k) != now.get(k))
     return {"swaps": n, "moved": moved, "before": now, "after": cur, "start": start}
 

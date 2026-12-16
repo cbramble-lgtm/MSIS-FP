@@ -630,18 +630,21 @@ def resolve_here(schedule_id):
     try:
         out = edits.resolve_from_here(conn, g.user, sched, world, scheduler.load_seats(conn, schedule_id))
         ov = scheduler.load_overrides(conn, schedule_id)
-        _, mb, _ = scheduler.evaluate(world, out["before"], ov)
-        _, ma, _ = scheduler.evaluate(world, out["after"], ov)
+        rb, mb, _ = scheduler.evaluate(world, out["before"], ov)
+        ra, ma, _ = scheduler.evaluate(world, out["after"], ov)
         conn.commit()
+        yb = sum(1 for i in rb.values() if i["status"] in ("yellow", "red"))
+        ya = sum(1 for i in ra.values() if i["status"] in ("yellow", "red"))
         if not out["swaps"]:
-            flash("AI re-solve: nothing after your change needs fixing. Nothing moved.")
+            flash("AI re-solve: no swap outside the freeze makes the plan better. Nothing moved.")
         else:
-            bits = [f"{out['swaps']} swap{'s' if out['swaps'] != 1 else ''} after {clock.nice(out['start'])}"]
-            for key, word in (("late", "late"), ("rule_flags", "flags"), ("red", "short"), ("risk", "parts at risk"),
-                              ("changeovers", "changeovers")):
+            bits = []
+            for key, word in (("risk", "parts at risk"), ("late", "late"), ("rule_flags", "rule flags"), ("red", "short")):
                 dv = ma.get(key, 0) - mb.get(key, 0)
-                bits.append(f"{word} {'+' if dv > 0 else ''}{dv}" if dv else f"{word} same")
-            flash("AI re-solve: " + ", ".join(bits) + ". Your own changes stayed locked. Save, or Undo re-solve.")
+                if dv:
+                    bits.append(f"{word} {mb.get(key, 0)} → {ma.get(key, 0)}")
+            flash(f"AI re-solve: yellow seats {yb} → {ya} with {out['swaps']} swap{'s' if out['swaps'] != 1 else ''}"
+                  + (" (" + ", ".join(bits) + ")" if bits else "") + ". Your own changes stayed locked. Save, or Undo re-solve.")
     except edits.Blocked as exc:
         conn.rollback()
         flash(str(exc), "error")

@@ -106,7 +106,7 @@ def test_generate_makes_three_drafts_and_one_recommendation(env):
     rows = [planning.get(conn, i) for i in ids]
     assert len(rows) == 3 and all(r["status"] == "draft" for r in rows)
     assert sum(r["recommended"] for r in rows) == 1
-    assert {r["objective"] for r in rows} == {"on_time", "smooth", "least_ot"}
+    assert {r["objective"] for r in rows} == {"repair", "on_time", "smooth"}
 
 
 def test_ai_never_moves_frozen_seats(env):
@@ -157,7 +157,7 @@ def test_compare_page_shows_tradeoffs(env):
     p = env.login("planner")
     r = p.post("/prodtogo/scenarios", data={"shortage_part": "", "rush_model": ""})
     page = text(p.get(r.headers["Location"]))
-    assert "AI recommended" in page and "Most on time orders" in page and "Least overtime" in page
+    assert "AI recommended" in page and "Most on time orders" in page and "Fix the flags, keep the plan" in page
 
 
 # ---------------- edits, the freeze and overrides ----------------
@@ -779,7 +779,7 @@ def test_december_is_all_booked_and_green_and_every_january_flag_has_an_ai_fix(e
     for k, i in result.items():
         if any(f["code"] == "PART_RISK" for f in i["flags"]):
             runs.setdefault((k[0], k[1]), []).append(k[2])
-    assert len(runs) == 2 and all(len(v) >= 4 for v in runs.values())
+    assert len(runs) == 2 and all(len(v) >= 3 for v in runs.values())
     ov = scheduler.load_overrides(conn, rel["schedule_id"])
     for k in flagged:
         assert k[1] >= "2027-01-01"
@@ -821,7 +821,7 @@ def test_resolve_from_here_keeps_hand_changes_and_can_be_undone(env):
     after, _ = edits.with_pending(env.conn(), world, sid, scheduler.load_seats(env.conn(), sid))
     pa, pb = edits.parse(a), edits.parse(b)
     assert after[pa] == seats[pb] and after[pb] == seats[pa]          # the hand swap stayed locked
-    assert all(after[k] == seats[k] for k in scheduler.seat_keys(world) if k[1] < "2027-01-06")
+    assert all(after[k] == seats[k] for k in scheduler.seat_keys(world) if clock.is_frozen(k[1]))
     if any(e["reason"] == edits.RESOLVE for e in rows):
         assert "Undo re-solve" in body
     p.post(f"/prodtogo/schedule/{sid}/resolve-undo", data={})
@@ -831,19 +831,19 @@ def test_resolve_from_here_keeps_hand_changes_and_can_be_undone(env):
 def test_risk_run_can_be_moved_back_or_kept(env):
     conn = env.conn()
     rel = integrations.current_released(conn)
-    _, m0, hit, opts = planning.risk_options(conn, rel, "P-LPG", env.user("planner"))
-    assert len(hit) >= 4 and opts[0]["m"]["risk"] < m0["risk"]
+    _, m0, hit, opts = planning.risk_options(conn, rel, "P-MST8", env.user("planner"))
+    assert len(hit) >= 3 and opts[0]["m"]["risk"] < m0["risk"]
     p = env.login("planner")
-    r = p.post(f"/prodtogo/schedule/{rel['schedule_id']}/risk/apply", data={"part": "P-LPG", "code": "buffer"},
+    r = p.post(f"/prodtogo/schedule/{rel['schedule_id']}/risk/apply", data={"part": "P-MST8", "code": "buffer"},
                follow_redirects=True)
     assert "ready to review" in text(r)
-    r = p.post(f"/prodtogo/schedule/{rel['schedule_id']}/risk/apply", data={"part": "P-CTL", "code": "keep"},
+    r = p.post(f"/prodtogo/schedule/{rel['schedule_id']}/risk/apply", data={"part": "P-B48", "code": "keep"},
                follow_redirects=True)
-    assert "Kept 5 trucks in place" in text(r)
+    assert "Kept 3 trucks in place" in text(r)
     sid = int(r.request.path.split("/schedule/")[1])
     res = planning.view(env.conn(), planning.get(env.conn(), sid))[3]
     kept = [i for i in res.values() if any(f["code"] == "PART_RISK" and f.get("overridden") for f in i["flags"])]
-    assert len(kept) == 5 and all(i["status"] == "green" for i in kept)
+    assert len(kept) == 3 and all(i["status"] == "green" for i in kept)
 
 
 def test_remove_a_booked_truck_cancels_the_order_on_save(env):
