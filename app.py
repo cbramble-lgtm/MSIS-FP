@@ -220,7 +220,7 @@ def tasks_for(user):
     if user["role"] == "demand_planner":
         n = len(forkcast_mod.Forecast(conn).open_decisions())
         if n:
-            out.append({"title": f"Decide on {n} truck forecasts", "sub": "Forkcast and the SAP forecast differ by 5% or more",
+            out.append({"title": f"Decide on {n} monthly truck forecasts", "sub": "Forkcast and the SAP forecast differ by 5% or more",
                         "url": url_for("forkcast")})
     if user["role"] in ("line_lead", "manager"):
         n = conn.execute("SELECT COUNT(*) FROM mes_messages WHERE status = 'sent' AND build_date = ?",
@@ -251,6 +251,7 @@ def launchpad():
         "on_time": metrics.get("on_time_pct", 0), "risk": len(planning.parts_at_risk(result)),
         "dealer": sum(t["dealer"] for t in trucks), "fork": sum(t["fork"] for t in trucks),
         "decided": sum(1 for t in trucks if t["decision"]), "trucks": len(trucks),
+        "months_decided": sum(len(t["decided_months"]) for t in trucks), "months_total": sum(len(t["months"]) for t in trucks),
         "released": released, "drafts": conn.execute("SELECT COUNT(*) FROM schedules WHERE status = 'draft'").fetchone()[0],
         "waiting": conn.execute("SELECT COUNT(*) FROM schedules WHERE status IN ('submitted','approved')").fetchone()[0],
     }
@@ -1227,13 +1228,19 @@ def forkcast_truck(code):
     fc = forkcast_mod.Forecast(get_db())
     if code not in fc.models or code not in forkcast_mod.TRUCKS:
         abort(404)
-    t = fc.truck(code)
+    whole = fc.truck(code)
+    month_key = request.args.get("month")
+    if not forkcast_mod.month(month_key or ""):
+        # open the first month that still needs a decision, else the first month
+        month_key = (whole["open_months"] or whole["months"])[0]["key"]
+    t = fc.truck(code, month_key)
     biggest = max([abs(v) for _, v, _ in t["factors"]] + [1])
     trucks = [m for m in fc.models if m in forkcast_mod.TRUCKS]
     log = get_db().execute("SELECT * FROM audit WHERE action = 'forkcast.decide' AND target = ? ORDER BY audit_id DESC LIMIT 5",
                            (code,)).fetchall()
-    payload = fc.payload(code, "forkcast")
-    return render_template("forkcast/truck.html", t=t, log=log, payload=payload, chart=forkcast_mod.chart_svg(fc.series(code)), biggest=biggest,
+    payload = fc.payload(code, "forkcast", t["month"]["weeks"])
+    return render_template("forkcast/truck.html", t=t, log=log, payload=payload, biggest=biggest,
+                           chart=forkcast_mod.chart_svg(fc.series(code), highlight=t["month"]["weeks"]),
                            trucks=trucks, first=forkcast_mod.label(forkcast_mod.FIRST),
                            last=forkcast_mod.end_label())
 
@@ -1264,15 +1271,17 @@ def forkcast_log():
 def forkcast_decide(code):
     conn = get_db()
     choice = request.form.get("choice", "")
+    month_key = request.form.get("month") or None
     try:
-        before, after = forkcast_mod.decide(conn, g.user, code, choice)
+        before, after = forkcast_mod.decide(conn, g.user, code, choice, month_key)
     except ValueError:
         abort(400)
     conn.commit()
     what = "Forkcast" if choice == "forkcast" else "the SAP forecast"
-    flash(f"{code} now plans {after} trucks from {forkcast_mod.label(forkcast_mod.FIRST)} to "
-          f"{forkcast_mod.end_label()}, using {what}. ProdTogo has the new numbers.")
-    return redirect(url_for("forkcast_truck", code=code))
+    mo = forkcast_mod.month(month_key) if month_key else None
+    period = f"in {mo['label']}" if mo else f"from {forkcast_mod.label(forkcast_mod.FIRST)} to {forkcast_mod.end_label()}"
+    flash(f"{code} now plans {after} trucks {period}, using {what}. ProdTogo has the new numbers.")
+    return redirect(url_for("forkcast_truck", code=code, month=month_key) if month_key else url_for("forkcast_truck", code=code))
 
 
 @app.route("/forkcast/reset", methods=["POST"])

@@ -1087,3 +1087,26 @@ main.auth > .toast { position: fixed; top: 34px; right: 24px; z-index: 20; width
 .risk-call p { margin: 0 0 8px; }
 .fc-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-left: 4px solid #f36c24; }
 .fc-banner table { margin-top: 8px; }
+
+/* Forkcast decides each planning month separately (January, February, March) */
+.month-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
+.month-tabs a { display: flex; flex-direction: column; gap: 5px; padding: 14px 18px; background: var(--white); border-radius: 14px;
+  box-shadow: var(--shadow); text-decoration: none; color: var(--ink); transition: box-shadow .15s; }
+.month-tabs a:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--lgray), var(--shadow); }
+.month-tabs a.on { box-shadow: 0 0 0 2px var(--orange), var(--shadow); }
+.month-tabs b { font-size: 15px; font-weight: 700; }
+.month-tabs small { font-size: 12px; }
+.ms { align-self: flex-start; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+.ms-open { background: var(--orange); color: #000; }
+.ms-fork { background: #000; color: var(--orange); }
+.ms-dealer { background: var(--soft); color: #000; }
+.ms-close { background: #e3f3ea; color: var(--green); }
+.mchips { display: inline-flex; gap: 4px; }
+.mchip { display: inline-block; min-width: 38px; text-align: center; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; text-decoration: none; }
+.mchip.m-open { background: var(--orange); color: #000; }
+.mchip.m-fork { background: #000; color: var(--orange); }
+.mchip.m-dealer { background: var(--soft); color: #000; }
+.mchip.m-close { background: #e3f3ea; color: var(--green); }
+.mchip:hover { outline: 1px solid #000; }
+svg.fc-chart .z-month { fill: rgba(243,108,36,.08); stroke: rgba(243,108,36,.35); stroke-dasharray: 3 3; }
+@media (max-width: 900px) { .month-tabs { grid-template-columns: 1fr; } }

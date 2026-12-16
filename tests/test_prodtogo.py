@@ -322,7 +322,7 @@ def test_forkcast_and_prodtogo_use_the_same_trucks(env):
 
 
 def test_forkcast_truck_page_shows_both_numbers_and_the_factors(env):
-    page = text(env.login("viewer").get("/forkcast/truck/8FBE20U"))
+    page = text(env.login("viewer").get("/forkcast/truck/8FBE20U?month=2027-01"))
     assert "SAP forecast" in page and "Forkcast" in page and "Why the numbers differ" in page
     assert "Open quotes" in page and "Summit Retail Group" in page and "Order trend" in page
     assert "Only a demand planner can change the plan" in page and "Use Forkcast" not in page
@@ -895,3 +895,29 @@ def test_forecast_change_shows_in_prodtogo_and_update_holds_moves_no_booked_truc
     assert "Forecast updated in Forkcast" not in text(p.get(f"/prodtogo/schedule/{sid}"))
     # the line lead and demand planner cannot run it
     assert d.post(f"/prodtogo/schedule/{sid}/forecast-holds").status_code in (302, 403)
+
+
+def test_demand_planner_decides_each_month_separately(env):
+    import forkcast
+    fc = forkcast.Forecast(env.conn())
+    jan, feb = forkcast.month("2027-01"), forkcast.month("2027-02")
+    assert [m["key"] for m in forkcast.months()] == ["2027-01", "2027-02", "2027-03"]
+    t = fc.truck("8FBE20U", "2027-01")
+    assert t["dealer"] + sum(v for _, v, _ in t["factors"]) == t["fork"]          # monthly factors add up too
+    d = env.login("demand")
+    page = text(d.get("/forkcast/truck/8FBE20U?month=2027-01"))
+    assert "January 2027" in page and "February 2027" in page and 'name="month" value="2027-01"' in page
+    open_before = len(fc.open_decisions())
+    d.post("/forkcast/truck/8FBE20U/decide", data={"choice": "forkcast", "month": "2027-01"})
+    # only January's weeks changed; February is still open and still the SAP forecast
+    assert env.one("SELECT COUNT(*) FROM pir WHERE model_code = '8FBE20U' AND decided_by IS NOT NULL") == len(jan["weeks"])
+    fc = forkcast.Forecast(env.conn())
+    assert fc.decision("8FBE20U", jan["weeks"]) == "forkcast" and fc.decision("8FBE20U", feb["weeks"]) is None
+    assert len(fc.open_decisions()) == open_before - 1
+    jan_fork = sum(fc.fork("8FBE20U", w) for w in jan["weeks"])
+    assert sum(fc.plan_qty("8FBE20U", w) for w in jan["weeks"]) == jan_fork
+    d.post("/forkcast/truck/8FBE20U/decide", data={"choice": "dealer", "month": "2027-02"})
+    fc = forkcast.Forecast(env.conn())
+    assert fc.decision("8FBE20U", feb["weeks"]) == "dealer"
+    assert "January 2027" in env.one("SELECT detail FROM audit WHERE action = 'forkcast.decide' ORDER BY audit_id LIMIT 1")
+    assert d.post("/forkcast/truck/8FBE20U/decide", data={"choice": "forkcast", "month": "2031-05"}).status_code == 400

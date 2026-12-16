@@ -3,34 +3,45 @@
 {% block apptitle %}{% include "_forkcast_title.html" %}{% endblock %}
 {% block subnav %}{% include "forkcast/_nav.html" %}{% endblock %}
 {% block content %}
-<nav class="seg-tabs">{% for m in trucks %}<a class="{{ 'on' if m == t.code }}" href="{{ url_for('forkcast_truck', code=m) }}">{{ m }}</a>{% endfor %}</nav>
+<nav class="seg-tabs">{% for m in trucks %}<a class="{{ 'on' if m == t.code }}" href="{{ url_for('forkcast_truck', code=m, month=t.month.key) }}">{{ m }}</a>{% endfor %}</nav>
 <section class="page-head">
   <div>
     <h1>{{ t.model.name }}</h1>
-    <p class="muted">Trucks to plan from {{ first }} to {{ last }}</p>
+    <p class="muted">Trucks to plan in {{ t.month.label }} · weeks of {{ t.month.range }}</p>
   </div>
 </section>
+
+<nav class="month-tabs" aria-label="Planning month">{% for mo in t.months %}
+  <a class="{{ 'on' if mo.key == t.month.key }}" href="{{ url_for('forkcast_truck', code=t.code, month=mo.key) }}">
+    <b>{{ mo.label }}</b>
+    {%- if mo.decision == 'forkcast' %}<span class="ms ms-fork">Using Forkcast</span>
+    {%- elif mo.decision == 'dealer' %}<span class="ms ms-dealer">Kept SAP forecast</span>
+    {%- elif mo.close %}<span class="ms ms-close">Close match</span>
+    {%- else %}<span class="ms ms-open">Needs decision</span>{% endif %}
+    <small>SAP {{ mo.dealer }} · Forkcast {{ mo.fork }}</small></a>
+{% endfor %}</nav>
 
 <div class="fc-top">
   <div class="num-card">
     <small>SAP forecast</small><b>{{ t.dealer }}</b>
-    <span class="fine">Dealer numbers in SAP ECC today · off by {{ '%.0f' % (t.accuracy.dealer * 100) }}% the last 12 weeks</span>
+    <span class="fine">{{ t.month.label }} · dealer numbers in SAP ECC today · off by {{ '%.0f' % (t.accuracy.dealer * 100) }}% the last 12 weeks</span>
   </div>
   <div class="num-card fork">
     <small>Forkcast</small><b>{{ t.fork }}</b>
     <span class="fine">{{ '%+d' % (t.fork - t.dealer) }} trucks ({{ '%+.1f' % (t.gap * 100) }}%) · off by {{ '%.0f' % (t.accuracy.fork * 100) }}% the last 12 weeks</span>
   </div>
   <div class="decide">
-    <small>Plan sent to ProdTogo</small>
+    <small>Plan for {{ t.month.label }} sent to ProdTogo</small>
     {% if t.decision == 'forkcast' %}<b>Forkcast · {{ t.fork }}</b>
     {% elif t.decision == 'dealer' %}<b>SAP forecast · {{ t.dealer }}</b>
     {% else %}<b>SAP forecast · {{ t.dealer }}</b><span class="fine">Not reviewed yet</span>{% endif %}
     {% if g.user.role == 'demand_planner' %}
       <form method="post" action="{{ url_for('forkcast_decide', code=t.code) }}" class="decide-btns">
+        <input type="hidden" name="month" value="{{ t.month.key }}">
         <button class="btn primary" name="choice" value="forkcast" {{ 'disabled' if t.decision == 'forkcast' }}>Use Forkcast</button>
         <button class="btn" name="choice" value="dealer" {{ 'disabled' if t.decision == 'dealer' }}>Keep SAP forecast</button>
       </form>
-      {% if t.decision %}<a class="fine" href="{{ url_for('prodtogo_home', month='2027-01') }}">See it in ProdTogo →</a>{% endif %}
+      {% if t.decision %}<a class="fine" href="{{ url_for('prodtogo_home', month=t.month.key) }}">See it in ProdTogo →</a>{% endif %}
     {% else %}
       <span class="fine">Only a demand planner can change the plan.</span>
     {% endif %}
@@ -76,7 +87,7 @@
   <section class="panel">
     <h2>Decisions for {{ t.code }}</h2>
     {% if log %}<ul class="activity">{% for a in log %}<li><span class="avatar xs r-{{ a.role }}">{{ a.username[0]|upper }}</span><span><b>{{ a.detail }}</b><small>{{ a.username }} · {{ a.ts[5:16] }}</small></span></li>{% endfor %}</ul>
-    {% else %}<p class="muted">No decision yet. The plan is still the SAP forecast.</p>{% endif %}
+    {% else %}<p class="muted">No decision yet for any month. The plan is still the SAP forecast.</p>{% endif %}
   </section>
   <section class="panel">
     <h2>What gets sent</h2>

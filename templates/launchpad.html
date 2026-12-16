@@ -44,7 +44,7 @@
     <div class="snap-card"><small>Frozen this week</small><b>{{ snap.week }}</b><span>7 day freeze</span></div>
     <div class="snap-card"><small>On time</small><b>{{ snap.on_time }}%</b><span>released v{{ snap.released.schedule_id }}</span></div>
     <div class="snap-card {{ 'hot' if snap.risk }}"><small>Parts to watch</small><b>{{ snap.risk }}</b><span>at risk or short</span></div>
-    <div class="snap-card"><small>Demand, 15 weeks</small><b>{{ snap.fork }}</b><span>{{ snap.decided }}/{{ snap.trucks }} trucks decided</span></div>
+    <div class="snap-card"><small>Demand, Jan to Mar</small><b>{{ snap.fork }}</b><span>{{ snap.months_decided }}/{{ snap.months_total }} truck months decided</span></div>
   </div>
 </section>
 

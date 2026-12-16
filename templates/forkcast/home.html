@@ -4,16 +4,15 @@
 {% block apptitle %}{% include "_forkcast_title.html" %}{% endblock %}
 {% block subnav %}{% include "forkcast/_nav.html" %}{% endblock %}
 {% macro status(t) -%}
-  {%- if t.decision == 'forkcast' -%}<span class="pill dec-fork">Using Forkcast</span>
-  {%- elif t.decision == 'dealer' -%}<span class="pill dec-dealer">Kept SAP forecast</span>
-  {%- elif t.close -%}<span class="pill dec-close">Close match</span>
-  {%- else -%}<span class="pill dec-open">Needs decision</span>{%- endif -%}
+  <span class="mchips">{% for mo in t.months %}<a href="{{ url_for('forkcast_truck', code=t.code, month=mo.key) }}"
+    class="mchip {{ 'm-fork' if mo.decision == 'forkcast' else 'm-dealer' if mo.decision == 'dealer' else 'm-close' if mo.close else 'm-open' }}"
+    title="{{ mo.label }}: {{ 'Using Forkcast' if mo.decision == 'forkcast' else 'Kept SAP forecast' if mo.decision == 'dealer' else 'Close match' if mo.close else 'Needs decision' }}">{{ mo.short }}</a>{% endfor %}</span>
 {%- endmacro %}
 {% block content %}
 <section class="page-head">
   <div>
     <h1>Truck forecasts</h1>
-    <p class="muted">SAP forecast vs Forkcast for {{ first }} to {{ last }}, in trucks.{% if open %} <b>{{ open|length }} trucks need a decision.</b>{% endif %}</p>
+    <p class="muted">SAP forecast vs Forkcast for {{ first }} to {{ last }}, in trucks.{% if open %} <b>{{ open|length }} truck months need a decision.</b>{% endif %}</p>
   </div>
   {% if g.user.role == 'demand_planner' %}<form method="post" action="{{ url_for('forkcast_reset') }}"><button class="btn sm ghost">Reset demo</button></form>{% endif %}
 </section>
@@ -21,7 +20,7 @@
   <div class="kpi"><small>SAP forecast</small><b>{{ trucks|sum(attribute='dealer') }}</b><span class="fine">trucks, all eight models</span></div>
   <div class="kpi hot"><small>Forkcast</small><b>{{ trucks|sum(attribute='fork') }}</b>{% set d = trucks|sum(attribute='fork') - trucks|sum(attribute='dealer') %}<span class="fine">{{ '%+d' % d }} vs SAP</span></div>
   <div class="kpi"><small>Error, last 12 weeks</small><b>{{ '%.0f' % (acc.fork * 100) }}%</b><span class="fine">SAP was off by {{ '%.0f' % (acc.dealer * 100) }}%</span></div>
-  <div class="kpi"><small>Plan in ProdTogo</small><b>{{ plan_total }}</b><span class="fine">{{ trucks|selectattr('decision')|list|length }} of {{ trucks|length }} trucks decided</span></div>
+  <div class="kpi"><small>Plan in ProdTogo</small><b>{{ plan_total }}</b>{% set md = namespace(n=0, t=0) %}{% for t in trucks %}{% set md.n = md.n + t.decided_months|length %}{% set md.t = md.t + t.months|length %}{% endfor %}<span class="fine">{{ md.n }} of {{ md.t }} truck months decided</span></div>
 </section>
 <section class="ai-flow">
   <div class="af-src">
@@ -44,7 +43,7 @@
 <section class="panel">
   <h2>By truck</h2>
   <table class="grid fc-list">
-    <thead><tr><th>Truck</th><th class="n">SAP forecast</th><th class="n">Forkcast</th><th class="n">Difference</th><th>Biggest reason</th><th>Plan</th><th></th></tr></thead>
+    <thead><tr><th>Truck</th><th class="n">SAP forecast</th><th class="n">Forkcast</th><th class="n">Difference</th><th>Biggest reason</th><th>Plan by month</th><th></th></tr></thead>
     {% for line_id, line_name, trucks in lines %}
     <tbody><tr class="grp"><td colspan="7">{{ line_name }}</td></tr>
     {% for t in trucks %}
@@ -53,7 +52,7 @@
         <td class="n {{ 'gap-hot' if not t.close }}">{{ '%+d' % (t.fork - t.dealer) }} <small>({{ '%+.0f' % (t.gap * 100) }}%)</small></td>
         <td>{{ t.top if not t.close else '' }}</td>
         <td>{{ status(t) }}</td>
-        <td class="n"><a class="btn sm {{ 'primary' if not t.close and not t.decision and g.user.role == 'demand_planner' }}" href="{{ url_for('forkcast_truck', code=t.code) }}">{{ 'Review' if not t.close and not t.decision and g.user.role == 'demand_planner' else 'Open' }}</a></td></tr>
+        {% set todo = t.open_months and g.user.role == 'demand_planner' %}<td class="n"><a class="btn sm {{ 'primary' if todo }}" href="{{ url_for('forkcast_truck', code=t.code) }}">{{ 'Review' if todo else 'Open' }}</a></td></tr>
     {% endfor %}</tbody>
     {% endfor %}
   </table>

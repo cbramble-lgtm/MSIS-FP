@@ -9,7 +9,7 @@ The story is simple:
 Toyota builds to order, so booked dealer orders always come first. The plan only covers what is not booked yet.
 
 Forkcast works per truck model, with the same codes and names ProdTogo puts on its seats.
-Week numbers: W1 starts Mon Dec 14 2026 and is frozen. W2 to W16 (Dec 21 to Mar 28) is the decision window.
+Week numbers: W1 starts Mon Dec 14 2026 and is frozen. W2 and W3 (late December) are booked. W4 to W16 (Jan 4 to Apr 3) is the decision window, split into January, February and March.
 """
 import math
 import random
@@ -18,7 +18,7 @@ from datetime import date, timedelta
 import db
 
 W1 = date(2026, 12, 14)
-FIRST, LAST = 2, 16           # weeks a demand planner can change
+FIRST, LAST = 4, 16           # weeks a demand planner can change (Jan 4 to Apr 3: January, February, March)
 HISTORY = 12                  # weeks of order history on the chart
 CLOSE = 0.05                  # within 5%: no decision needed
 PLANT = "1010"
@@ -57,6 +57,27 @@ def week_of(day):
     """Forkcast week number for a date (W1 = week of Dec 14)."""
     d = date.fromisoformat(day) if isinstance(day, str) else day
     return (d - W1).days // 7 + 1
+
+
+def months():
+    """The decision window split into planning months. A week belongs to the month of its Monday,
+    the same way SAP buckets weekly planned independent requirements."""
+    out = []
+    for w in range(FIRST, LAST + 1):
+        d = date_of(w)
+        key = d.strftime("%Y-%m")
+        if not out or out[-1]["key"] != key:
+            out.append({"key": key, "label": d.strftime("%B %Y"), "short": d.strftime("%b"), "weeks": []})
+        out[-1]["weeks"].append(w)
+    for mo in out:
+        end = date_of(mo["weeks"][-1]) + timedelta(days=6)
+        mo["range"] = f"{label(mo['weeks'][0])} to {end.strftime('%b ')}{end.day}"
+    return out
+
+
+def month(key):
+    """One planning month by key ('2027-01'), or None."""
+    return next((mo for mo in months() if mo["key"] == key), None)
 
 
 def holiday(w):
@@ -104,12 +125,22 @@ class Forecast:
     def window(self):
         return range(FIRST, LAST + 1)
 
-    def truck(self, m):
-        """Everything the truck page needs."""
+    def month_summary(self, m, mo):
+        """SAP forecast, Forkcast and the decision for one truck in one planning month."""
+        dealer = sum(self.dealer[(m, w)] for w in mo["weeks"])
+        fork = sum(self.fork(m, w) for w in mo["weeks"])
+        gap = (fork - dealer) / dealer if dealer else 0
+        return dict(mo, dealer=dealer, fork=fork, gap=gap, close=abs(gap) < CLOSE,
+                    decision=self.decision(m, mo["weeks"]))
+
+    def truck(self, m, month_key=None):
+        """Everything the truck page needs. With a month, the numbers, factors and decision cover only that month."""
         p, model = TRUCKS[m], self.models[m]
-        dealer = sum(self.dealer[(m, w)] for w in self.window())
-        fork = sum(self.fork(m, w) for w in self.window())
-        totals = {k: sum(self.factors(m, w)[k] for w in self.window()) for k in FACTORS}
+        mo = month(month_key) if month_key else None
+        weeks = mo["weeks"] if mo else list(self.window())
+        dealer = sum(self.dealer[(m, w)] for w in weeks)
+        fork = sum(self.fork(m, w) for w in weeks)
+        totals = {k: sum(self.factors(m, w)[k] for w in weeks) for k in FACTORS}
         # round the factor totals so they add up exactly to the gap shown on screen
         rounded = {k: round(v) for k, v in totals.items()}
         drift = (fork - dealer) - sum(rounded.values())
@@ -118,20 +149,25 @@ class Forecast:
             rounded[biggest] += drift
         gap = (fork - dealer) / dealer if dealer else 0
         rows = [{"w": w, "label": label(w), "dealer": self.dealer[(m, w)], "fork": self.fork(m, w),
-                 "plan": self.plan_qty(m, w)} for w in self.window()]
-        decision = self.decision(m)
+                 "plan": self.plan_qty(m, w)} for w in weeks]
+        decision = self.decision(m, weeks)
+        mlist = [self.month_summary(m, x) for x in months()]
         return {"code": m, "model": model, "dealer": dealer, "fork": fork, "gap": gap, "close": abs(gap) < CLOSE,
-                "factors": [(k, rounded[k], self.why(m, k)) for k in FACTORS if rounded[k] != 0],
+                "month": mo, "months": mlist,
+                "open_months": [x for x in mlist if not x["close"] and not x["decision"]],
+                "decided_months": [x for x in mlist if x["decision"]],
+                "factors": [(k, rounded[k], self.why(m, k, weeks)) for k in FACTORS if rounded[k] != 0],
                 "top": max(FACTORS, key=lambda k: abs(totals[k])), "rows": rows, "decision": decision,
                 "accuracy": self.accuracy(m)}
 
-    def why(self, m, k):
+    def why(self, m, k, weeks=None):
         p = TRUCKS[m]
         if k == "Dealer track record":
             return (f"Dealers forecast {abs(p['bias']) * 100:.0f}% {'more' if p['bias'] > 0 else 'less'} "
                     f"than they ordered over the last {HISTORY} weeks")
         if k == "Open quotes":
-            qs = [q for q in self.quotes if q["model_code"] == m and FIRST <= week_of(q["week_start"]) <= LAST]
+            ws = set(weeks or self.window())
+            qs = [q for q in self.quotes if q["model_code"] == m and week_of(q["week_start"]) in ws]
             return "; ".join(f"{q['quote_no']} {q['dealer'].split(' (')[0]}, {q['qty']} trucks, "
                              f"{q['probability'] * 100:.0f}% likely" for q in qs) or "No open quotes"
         if k == "Order trend":
@@ -151,17 +187,20 @@ class Forecast:
         row = self.plan.get((m, w))
         return row["qty"] if row else self.dealer.get((m, w), 0)
 
-    def decision(self, m):
-        rows = [self.plan.get((m, w)) or {} for w in self.window()]
+    def decision(self, m, weeks=None):
+        """'forkcast' or 'dealer' when every week was decided the same way, 'mixed' when months differ, else None."""
+        rows = [self.plan.get((m, w)) or {} for w in (weeks or self.window())]
         if rows and all(r.get("decided_by") for r in rows):
-            return rows[0]["source"]          # 'forkcast' or 'dealer'
+            sources = {r["source"] for r in rows}
+            return sources.pop() if len(sources) == 1 else "mixed"
         return None
 
     def trucks(self):
         return [self.truck(m) for m in self.models if m in TRUCKS]
 
     def open_decisions(self):
-        return [t for t in self.trucks() if not t["close"] and not t["decision"]]
+        """Truck months that still need the demand planner: Forkcast and SAP differ by 5% or more, no decision yet."""
+        return [dict(x, code=t["code"]) for t in self.trucks() for x in t["open_months"]]
 
     def series(self, m):
         """Weekly numbers for the chart: order history, then SAP forecast and Forkcast."""
@@ -195,11 +234,11 @@ class Forecast:
         return {"dealer": sum(abs(self.past_dealer[(m, w)] - self.actual[(m, w)]) for m in TRUCKS for w in weeks) / a,
                 "fork": sum(abs(self.past_fork[(m, w)] - self.actual[(m, w)]) for m in TRUCKS for w in weeks) / a}
 
-    def payload(self, m, source):
+    def payload(self, m, source, weeks=None):
         """The request body sent to the ERP: weekly planned independent requirements."""
         import json
         items = ",\n".join("    " + json.dumps({"Period": date_of(w).isoformat(), "Qty": str(
-            self.fork(m, w) if source == "forkcast" else self.dealer[(m, w)])}) for w in self.window())
+            self.fork(m, w) if source == "forkcast" else self.dealer[(m, w)])}) for w in (weeks or self.window()))
         return ('{\n  "Product": "' + self.models[m]["model_code"] + '",\n  "Plant": "' + PLANT +
                 '",\n  "to_PlndIndepRqmtItem": [\n' + items + "\n  ]\n}")
 
@@ -240,29 +279,35 @@ def seed_plan(conn):
                          (m, w, fc.dealer[(m, w)]))
 
 
-def decide(conn, user, model_code, source):
-    """The demand planner's call for one truck: 'forkcast' or 'dealer'. Writes the plan and refreshes ProdTogo."""
+def decide(conn, user, model_code, source, month_key=None):
+    """The demand planner's call for one truck and one planning month (or the whole window when no month is
+    given): 'forkcast' or 'dealer'. Writes the plan for those weeks and refreshes ProdTogo."""
     if source not in ("forkcast", "dealer"):
         raise ValueError("unknown choice")
     fc = Forecast(conn)
     if model_code not in TRUCKS:
         raise ValueError("unknown truck")
-    before = sum(fc.plan_qty(model_code, w) for w in fc.window())
+    mo = month(month_key) if month_key else None
+    if month_key and not mo:
+        raise ValueError("unknown month")
+    weeks = mo["weeks"] if mo else list(fc.window())
+    period = mo["label"] if mo else f"{label(FIRST)} to {end_label()}"
+    before = sum(fc.plan_qty(model_code, w) for w in weeks)
     win_before = conn.execute("SELECT COALESCE(SUM(qty), 0) FROM forecast WHERE model_code = ?", (model_code,)).fetchone()[0]
-    for w in fc.window():
+    for w in weeks:
         qty = fc.fork(model_code, w) if source == "forkcast" else fc.dealer[(model_code, w)]
         conn.execute("INSERT INTO pir (model_code, week, qty, source, decided_by, decided_at) VALUES (?,?,?,?,?,?) "
                      "ON CONFLICT (model_code, week) DO UPDATE SET qty = excluded.qty, source = excluded.source, "
                      "decided_by = excluded.decided_by, decided_at = excluded.decided_at",
                      (model_code, w, qty, source, user["user_id"], db.now()))
-    after = sum((fc.fork(model_code, w) if source == "forkcast" else fc.dealer[(model_code, w)]) for w in fc.window())
+    after = sum((fc.fork(model_code, w) if source == "forkcast" else fc.dealer[(model_code, w)]) for w in weeks)
     name = fc.models[model_code]["name"]
     db.integration_event(conn, "Integration Suite", "out",
-                         f"POST API_PLND_INDEP_RQMT_SRV {model_code}, {LAST - FIRST + 1} weekly items, "
-                         f"plant {PLANT}: 201 Created (simulated)")
+                         f"POST API_PLND_INDEP_RQMT_SRV {model_code}, {len(weeks)} weekly items"
+                         f"{' for ' + mo['label'] if mo else ''}, plant {PLANT}: 201 Created (simulated)")
     db.audit(conn, user, "forkcast.decide", model_code,
              f"{name}: {'used Forkcast' if source == 'forkcast' else 'kept the SAP forecast'} "
-             f"for {label(FIRST)} to {end_label()} ({before} to {after} trucks)")
+             f"for {period} ({before} to {after} trucks)")
     publish_to_prodtogo(conn, user)
     win_after = conn.execute("SELECT COALESCE(SUM(qty), 0) FROM forecast WHERE model_code = ?", (model_code,)).fetchone()[0]
     if after != before:
@@ -306,7 +351,7 @@ def publish_to_prodtogo(conn, user):
     return totals
 
 
-def chart_svg(rows, width=620, height=330):
+def chart_svg(rows, width=620, height=330, highlight=None):
     """Weekly line chart: order history, then SAP forecast and Forkcast.
     Lines differ by style as well as color (solid, dashed), so it reads in gray too."""
     from markupsafe import Markup, escape
@@ -323,6 +368,11 @@ def chart_svg(rows, width=620, height=330):
     x0 = (x(idx[0]) + x(idx[1])) / 2
     x1 = (x(idx[1]) + x(idx[2])) / 2
     s.append(f'<rect class="z-firm" x="{x0:.1f}" y="{T}" width="{x1 - x0:.1f}" height="{ph}"/>')
+    if highlight:
+        i0, i1 = idx[highlight[0]], idx[highlight[-1]]
+        hx0 = x(i0) - (pw / (n - 1)) / 2
+        hx1 = min(x(i1) + (pw / (n - 1)) / 2, width - R)
+        s.append(f'<rect class="z-month" x="{hx0:.1f}" y="{T}" width="{hx1 - hx0:.1f}" height="{ph}"/>')
     for k in range(5):
         v = top * k / 4
         s.append(f'<line class="grid" x1="{L}" x2="{width - R}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
