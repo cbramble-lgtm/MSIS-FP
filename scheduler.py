@@ -671,6 +671,26 @@ def _open_flags(info):
     return [f for f in info["flags"] if f["code"] in FIXABLE + ("PART_SHORT",) and not f.get("overridden")]
 
 
+def _clash(world, seats, a, b):
+    """True when swapping seats a and b would put a hard build right next to another hard build,
+    or pull a hold or open seat up into the booked trucks."""
+    def hard(seat):
+        oid = (seat or {}).get("order_id")
+        return bool(oid) and world.models[world.orders[oid]["model_code"]]["hard"]
+    trial = {a: seats.get(b), b: seats.get(a)}
+    # a forecast hold or open seat never moves up between booked trucks (no stray holds in the plan)
+    for src, dst in ((a, b), (b, a)):
+        if not (seats.get(src) or {}).get("order_id") and (dst[1], dst[2]) < (src[1], src[2]):
+            return True
+    for key in (a, b):
+        if not hard(trial[key]):
+            continue
+        for nb in ((key[0], key[1], key[2] - 1), (key[0], key[1], key[2] + 1)):
+            if hard(trial.get(nb, seats.get(nb))):
+                return True
+    return False
+
+
 def improve(world, seats, fixed, overrides=(), max_moves=40, window=10, budget=4.0):
     """Repair pass the solver runs after building a draft, and that Re-solve runs after a hand change.
     It walks the flagged trucks (yellow, red, rule flags) and makes the swap on the same line that clears the
@@ -697,18 +717,21 @@ def improve(world, seats, fixed, overrides=(), max_moves=40, window=10, budget=4
         i = days.index(k[1])
         risky = {p["part_id"] for p in info["parts"] if p["status"] != "ok"}
         cands = []
-        for other in seat_keys(world):
-            if other[0] != k[0] or other == k or other in fixed:
+        line_keys = [x for x in seat_keys(world) if x[0] == k[0] and x not in fixed]
+        risk_fix = bool(codes & {"PART_RISK", "PART_SHORT"}) and not codes & {"LATE"}
+        for other in line_keys:
+            if other == k:
                 continue
             j = days.index(other[1])
             mate = seats.get(other)
             mate_order = world.orders.get(mate["order_id"]) if mate and mate.get("order_id") else None
-            if codes & {"PART_RISK", "PART_SHORT"} and not codes & {"LATE"}:
+            if risk_fix:
                 if j <= i or j > i + window:
                     continue
-                if mate_order and risky & set(world.truck_parts(mate_order)):
+                # trade with a booked truck that does not need the part (pulling a forecast hold up between
+                # booked trucks would leave a stray hold in the plan)
+                if not mate_order or risky & set(world.truck_parts(mate_order)):
                     continue
-                # a hold or open seat later is fine as long as the truck is not made late
                 if d(other[1]) > d(order["due_date"]):
                     continue
             elif "LATE" in codes:
@@ -719,21 +742,45 @@ def improve(world, seats, fixed, overrides=(), max_moves=40, window=10, budget=4
             else:
                 if abs(j - i) > 3:
                     continue
-            cands.append((abs(j - i), other))
+            if _clash(world, seats, k, other):
+                continue
+            cands.append(((0, abs(j - i)), k, other))
+        if risk_fix:
+            # A run of yellows means too many trucks need the part before it lands. Any truck that needs it
+            # and builds a little earlier can trade with a later truck that does not, which frees one part
+            # for this seat. That spreads the fix out instead of stacking hard builds on one day.
+            for a in line_keys:
+                ia = days.index(a[1])
+                if a == k or ia < i - 4 or a >= k:
+                    continue
+                oa = (seats.get(a) or {}).get("order_id")
+                if not oa or not risky & set(world.truck_parts(world.orders[oa])):
+                    continue
+                for other in line_keys:
+                    j = days.index(other[1])
+                    if j <= i or j > i + window or d(other[1]) > d(world.orders[oa]["due_date"]):
+                        continue
+                    mate = seats.get(other)
+                    mate_order = world.orders.get(mate["order_id"]) if mate and mate.get("order_id") else None
+                    if not mate_order or risky & set(world.truck_parts(mate_order)):
+                        continue
+                    if _clash(world, seats, a, other):
+                        continue
+                    cands.append(((1, j - ia), a, other))
         best = None
-        for _, other in sorted(cands)[:60]:
-            trial = swap(seats, k, other)
+        for _, a, other in sorted(cands)[:40]:
+            trial = swap(seats, a, other)
             r2, m2, _ = evaluate(world, trial, overrides)
             sc = _trouble(m2)
             if sc < score and (best is None or sc < best[0]):
-                best = (sc, other, trial, r2)
-                if not _open_flags(r2[other]) and not _open_flags(r2[k]):
+                best = (sc, (a, other), trial, r2)
+                if not _open_flags(r2[other]) and not _open_flags(r2[a]) and not _open_flags(r2[k]):
                     break
         if best is None:
             tried.add(k)
             continue
-        score, other, seats, res = best
-        moves.append((k, other))
+        score, pair, seats, res = best
+        moves.append(pair)
         tried.clear()   # the swap changed the picture, so earlier dead ends may work now
     return seats, moves
 

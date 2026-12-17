@@ -88,13 +88,13 @@ def create_scenarios(conn, user, shortage=None, rush=None, objectives=("repair",
             seats = scheduler.generate(world, "balanced", frozen, locked=keep)
             carried = {(o["order_id"], o["rule_code"]) for o in base_overrides if o["order_id"] in frozen_orders}
             frozen_keys = {k for k in scheduler.seat_keys(world) if clock.is_frozen(k[1])}
-            seats, _ = scheduler.improve(world, seats, frozen_keys, carried)
+            seats, _ = scheduler.improve(world, seats, frozen_keys, carried, budget=10.0)
             # a truck that would still build without its part (red) is never left in a draft: when keeping
             # today's order cannot clear it, rebuild the open weeks around the part and repair again
             res = scheduler.evaluate(world, seats, carried)[0]
             if any(info["status"] == "red" and k not in frozen_keys for k, info in res.items()):
                 seats = scheduler.generate(world, "balanced", frozen)
-                seats, _ = scheduler.improve(world, seats, frozen_keys, carried)
+                seats, _ = scheduler.improve(world, seats, frozen_keys, carried, budget=10.0)
         else:
             seats = scheduler.generate(world, obj, frozen)
         label = scheduler.OBJECTIVES[obj]["label"]

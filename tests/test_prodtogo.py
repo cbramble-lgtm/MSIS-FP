@@ -774,12 +774,12 @@ def test_december_is_all_booked_and_green_and_every_january_flag_has_an_ai_fix(e
     flagged = [k for k, i in result.items() if i["order"] and any(
         f["code"] in scheduler.FIXABLE and f["code"] != "PART_RISK" and not f.get("overridden") for f in i["flags"])]
     assert 3 <= len(flagged) <= 10
-    # two runs of yellow trucks where a part lands the day before (supplier moved the ASN)
+    # five runs of yellow trucks where a part lands the day before (supplier moved the ASN)
     runs = {}
     for k, i in result.items():
         if any(f["code"] == "PART_RISK" for f in i["flags"]):
             runs.setdefault((k[0], k[1]), []).append(k[2])
-    assert len(runs) == 2 and all(len(v) >= 3 for v in runs.values())
+    assert len(runs) == 5 and all(len(v) >= 3 for v in runs.values())
     ov = scheduler.load_overrides(conn, rel["schedule_id"])
     for k in flagged:
         assert k[1] >= "2027-01-01"
@@ -839,11 +839,12 @@ def test_risk_run_can_be_moved_back_or_kept(env):
     assert "ready to review" in text(r)
     r = p.post(f"/prodtogo/schedule/{rel['schedule_id']}/risk/apply", data={"part": "P-B48", "code": "keep"},
                follow_redirects=True)
-    assert "Kept 3 trucks in place" in text(r)
+    n = int(re.search(r"Kept (\d+) trucks in place", text(r)).group(1))
+    assert n >= 3
     sid = int(r.request.path.split("/schedule/")[1])
     res = planning.view(env.conn(), planning.get(env.conn(), sid))[3]
     kept = [i for i in res.values() if any(f["code"] == "PART_RISK" and f.get("overridden") for f in i["flags"])]
-    assert len(kept) == 3 and all(i["status"] == "green" for i in kept)
+    assert len(kept) == n and all(i["status"] == "green" for i in kept)
 
 
 def test_remove_a_booked_truck_cancels_the_order_on_save(env):

@@ -96,6 +96,12 @@ SHIPMENTS = [("P-B48", 18, "2026-12-15", "ASN-77120"), ("P-B48", 24, "2026-12-21
 # December is fully booked and January mostly, so stock and shipments are sized for that volume.
 STOCK_SCALE = {"P-MST3": 2.6, "P-B48": 1.18, "P-DMT": 2.0, "P-CW": 2.0, "P-CTL": 1.08, "P-LPG": 1.35, "P-MST8": 1.4,
                "P-DSL": 1.5, "P-BLU": 4.0, "P-CSH": 3.5, "P-B36": 2.0}
+# Supplier updates that came in after the Dec 11 release: ASN, new arrival date, units moved (None = all).
+LATE_ASNS = [("ASN-77231", "2027-01-04", None),     # 48V batteries, Line 2 Jan 5
+             ("ASN-55352", "2027-01-06", 10),       # heavy masts, Line 1 Jan 7
+             ("ASN-55418", "2027-01-12", None),     # heavy masts, Line 1 Jan 13
+             ("ASN-77290", "2027-01-17", 32),       # 48V batteries, Line 2 Jan 18
+             ("ASN-61466", "2027-01-17", 18)]       # LPG engine kits, Line 1 Jan 18
 # name, region, brand, national account, owned by TMHNA (TMHNA staff told us about 40% of dealers are company owned)
 DEALERS = [("Hoosier Lift Trucks", "Midwest", "Toyota", 0, 1), ("Great Lakes Handling", "Midwest", "Toyota", 0, 1),
            ("Prairie Forklift Co.", "Plains", "Toyota", 0, 0), ("Ohio Valley Equipment", "Midwest", "Raymond", 0, 0),
@@ -284,13 +290,21 @@ def build(db_path=None, password=None):
                                                   "Accepted at the Dec 11 schedule meeting. Extra floater at the station.",
                                                   users["manager"]["user_id"], "2026-12-11 09:05:00"))
     integrations.release_messages(conn, sid, seats, world, when="2026-12-11 09:15:00")
-    # After the release, two suppliers pushed their ship dates back (ASN updates). The parts still land,
-    # but only the day before the build, so those runs of trucks turn yellow in January.
-    for asn, new_date in (("ASN-55418", "2027-01-12"), ("ASN-77231", "2027-01-04")):
-        old_date = conn.execute("SELECT arrival_date FROM shipments WHERE asn = ?", (asn,)).fetchone()[0]
-        conn.execute("UPDATE shipments SET arrival_date = ? WHERE asn = ?", (new_date, asn))
-        db.integration_event(conn, "SAP MM (released API)", "in",
-                             f"Supplier updated {asn}: arrival moved from {old_date} to {new_date}")
+    # After the release, suppliers pushed ship dates back (ASN updates). The parts still land, but only the
+    # day before the build, so runs of trucks turn yellow in January. Each run can be cleared by building
+    # those trucks after the part lands and pulling up trucks that do not need it.
+    for asn, new_date, qty in LATE_ASNS:
+        old_date, total, part_id = conn.execute("SELECT arrival_date, qty, part_id FROM shipments WHERE asn = ?",
+                                                (asn,)).fetchone()
+        if qty is None or qty >= total:
+            conn.execute("UPDATE shipments SET arrival_date = ? WHERE asn = ?", (new_date, asn))
+            text = f"Supplier updated {asn}: arrival moved from {old_date} to {new_date}"
+        else:   # the supplier split the shipment and the second part comes later
+            conn.execute("UPDATE shipments SET qty = ? WHERE asn = ?", (total - qty, asn))
+            conn.execute("INSERT INTO shipments (part_id, qty, arrival_date, asn) VALUES (?,?,?,?)",
+                         (part_id, qty, new_date, asn + "-2"))
+            text = f"Supplier split {asn}: {qty} of {total} units now arrive {new_date} (was {old_date})"
+        db.integration_event(conn, "SAP MM (released API)", "in", text)
     db.audit(conn, users["manager"], "schedule.release", f"schedule {sid}", "Week 51 baseline released (seed data)")
     conn.commit()
     conn.close()

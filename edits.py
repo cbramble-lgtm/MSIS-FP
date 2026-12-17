@@ -350,7 +350,7 @@ def resolve_from_here(conn, user, sched, world, seats):
     # clean up after the change with the solver's repair pass: it clears the yellow and rule flags behind the
     # change with the fewest swaps, and never touches the seats the person placed
     fixed = locked | {k for k in keys if clock.is_frozen(k[1])}
-    cur, swaps = scheduler.improve(world, now, fixed, overrides)
+    cur, swaps = scheduler.improve(world, now, fixed, overrides, budget=10.0)
     n = 0
     for a_, b_ in swaps:
         stage(conn, user, sched, world, seats, "swap", a_, b_, RESOLVE)
